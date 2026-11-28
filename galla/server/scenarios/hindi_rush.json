@@ -1,0 +1,13 @@
+{
+  "title": "Hindi rush",
+  "description": "Hindi-speaking counter: a removal ('dal nahi chahiye'), a UPI match and a customer paying cash by voice.",
+  "events": [
+    {"t": 0,  "speaker": "cust1", "lang": "hi", "text": "Bhaiya, do kilo chawal aur ek Maggi"},
+    {"t": 4,  "speaker": "cust2", "lang": "hi", "text": "Ek litre tel aur aadha kilo dal dena"},
+    {"t": 8,  "speaker": "shop",  "lang": "hi", "text": "Haan, do kilo chawal, ek Maggi"},
+    {"t": 11, "speaker": "cust2", "lang": "hi", "text": "Bhaiya, dal nahi chahiye, sabun de do"},
+    {"t": 15, "type": "payment", "amount": 138},
+    {"t": 19, "speaker": "cust2", "lang": "hi", "text": "Cash de raha hoon"},
+    {"t": 23, "speaker": "shop",  "lang": "hi", "text": "Aaj ka hisaab batao"}
+  ]
+}

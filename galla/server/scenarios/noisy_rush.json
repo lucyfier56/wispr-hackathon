@@ -1,0 +1,19 @@
+{
+  "title": "Noisy counter (Tamil)",
+  "description": "Chit-chat, a TV in the background, a misheard item, a line nobody claimed, an unknown item and a payment that matches no bill.",
+  "events": [
+    {"t": 0,  "speaker": "cust1", "lang": "ta", "text": "Akka, oru kilo arisi, rendu muttai"},
+    {"t": 3,  "speaker": "tv",    "lang": "en", "text": "Breaking news, India won the match"},
+    {"t": 6,  "speaker": "cust2", "lang": "ta", "text": "Anna, mazhai varudhu pola, oru Mangi kudunga"},
+    {"t": 9,  "speaker": "shop",  "lang": "ta", "text": "Haan, oru Maggi"},
+    {"t": 12, "speaker": "cust1", "lang": "ta", "text": "Muttai venaam"},
+    {"t": 15, "speaker": "unknown", "lang": "ta", "text": "Oru bread packet"},
+    {"t": 18, "speaker": "shop",  "lang": "en", "text": "Green"},
+    {"t": 21, "speaker": "cust2", "lang": "ta", "text": "Rendu packet xylo"},
+    {"t": 24, "speaker": "shop",  "lang": "ta", "text": "Adhu venaam"},
+    {"t": 27, "type": "payment", "amount": 62},
+    {"t": 30, "type": "payment", "amount": 500},
+    {"t": 33, "speaker": "shop",  "lang": "en", "text": "Green cart, cash"},
+    {"t": 36, "speaker": "shop",  "lang": "ta", "text": "Inniku total evlo?"}
+  ]
+}

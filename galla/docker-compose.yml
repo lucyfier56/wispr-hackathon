@@ -1,0 +1,23 @@
+# One command: docker compose up --build   ->   http://localhost:8000
+# Works with no .env at all. Keys are optional; put them in .env (see .env.example).
+services:
+  galla:
+    build: .
+    image: galla:latest
+    ports:
+      - "8000:8000"
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      STT_PROVIDER: ${STT_PROVIDER:-auto}
+      TTS_PROVIDER: ${TTS_PROVIDER:-auto}
+      REPLY_LANG: ${REPLY_LANG:-ta-IN}
+    volumes:
+      - galla-data:/data
+    restart: unless-stopped
+
+volumes:
+  galla-data:
