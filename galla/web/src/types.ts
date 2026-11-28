@@ -106,6 +106,10 @@ export interface Status {
   stt: string;
   stt_key_set: boolean;
   live_mic_ready: boolean;
+  voiceprints: boolean;
+  voiceprint_error: string;
+  shop_enrolled: boolean;
+  listening: boolean;
   llm_key_set: boolean;
   parser: string;
   tts: string;
@@ -198,6 +202,75 @@ export interface Snapshot {
   status: Status;
   demo: DemoState;
   scenarios: Scenario[];
+  voices: VoiceStatus;
+}
+
+export interface EnrolQuality {
+  speech_seconds: number;
+  pieces: number;
+  consistency: number;
+  worst?: number;
+  recorded_seconds?: number;
+  warnings: string[];
+}
+
+export interface VoiceStatus {
+  ready: boolean;
+  error: string;
+  shop_enrolled: boolean;
+  shop_seconds: number;
+  shop_quality: EnrolQuality | null;
+  customers: number;
+  listening: boolean;
+  thresholds: { match: number; new: number };
+}
+
+export interface VoiceInfo {
+  key: string;
+  role: "shop" | "customer";
+  label: string;
+  clips: number;
+  seconds: number;
+  last_seen: number;
+}
+
+export type SpeakerReason =
+  | "match" | "new" | "continued" | "short" | "uncertain" | "ambiguous";
+
+export interface SpeakerDecision {
+  role: "shop" | "customer" | "unknown";
+  key: string | null;
+  label: string;
+  reason: SpeakerReason;
+  score: number;
+  start: number;
+  end: number;
+  duration: number;
+  scores: Record<string, number>;
+}
+
+export interface SpeakerSegment extends SpeakerDecision {
+  id: number;
+  color: Color | null;
+  transcribing: boolean;
+  text?: string;
+  error?: string;
+}
+
+export interface LabelResult {
+  duration: number;
+  segments: SpeakerDecision[];
+  speakers: { label: string; key: string | null; clips: number; seconds: number }[];
+  shop_enrolled: boolean;
+}
+
+export interface MicState {
+  source: "mic" | "file" | null;
+  level: number;
+  speaking: boolean;
+  progress: number;
+  stt: string | null;
+  error: string | null;
 }
 
 export interface ServerEvent {

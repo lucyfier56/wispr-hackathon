@@ -12,6 +12,13 @@ def _env(name: str, default: str = "") -> str:
     return value.split(" #", 1)[0].strip()   # tolerate "value   # comment"
 
 
+def _float(name: str, default: float) -> float:
+    try:
+        return float(_env(name, str(default)))
+    except ValueError:
+        return default
+
+
 @dataclass
 class Settings:
     sarvam_api_key: str
@@ -23,6 +30,12 @@ class Settings:
     tts_provider: str
     reply_lang: str
     data_dir: str
+    speaker_model_dir: str
+    speaker_match: float
+    speaker_new: float
+    speaker_vad_threshold: float
+    sarvam_stt_mode: str
+    sarvam_stt_lang: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -37,6 +50,12 @@ class Settings:
             tts_provider=_env("TTS_PROVIDER", "auto"),
             reply_lang=reply if reply in REPLY_LANGS else "ta-IN",
             data_dir=_env("DATA_DIR", str(SERVER_DIR / "data")),
+            speaker_model_dir=_env("SPEAKER_MODEL_DIR", str(SERVER_DIR / "models")),
+            speaker_match=_float("SPEAKER_MATCH", 0.50),
+            speaker_new=_float("SPEAKER_NEW", 0.35),
+            speaker_vad_threshold=_float("SPEAKER_VAD_THRESHOLD", 0.4),
+            sarvam_stt_mode=_env("SARVAM_STT_MODE", "translit"),
+            sarvam_stt_lang=_env("SARVAM_STT_LANG", "unknown"),
         )
 
     @property

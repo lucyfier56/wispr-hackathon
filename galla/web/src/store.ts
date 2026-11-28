@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { api } from "./api";
 import { chime, speak } from "./speech";
 import type {
-  Cart, Clarification, ClosingCart, DemoState, PartialLine, Payment, Reply, ReplyLang, Scenario,
-  ServerEvent, Snapshot, Status, Summary, TranscriptLine, Item,
+  Cart, Clarification, ClosingCart, DemoState, MicState, PartialLine, Payment, Reply, ReplyLang,
+  Scenario, ServerEvent, Snapshot, SpeakerSegment, Status, Summary, TranscriptLine, Item,
+  VoiceStatus,
 } from "./types";
 
 const CLOSED_CART_VISIBLE_MS = 3800;
@@ -62,6 +63,9 @@ interface State {
   scenario: string;
   dataVersion: number;
   catalog: Record<string, Item>;
+  voices: VoiceStatus | null;
+  segments: SpeakerSegment[];
+  mic: MicState;
 
   setConnected: (v: boolean) => void;
   applySnapshot: (s: Snapshot) => void;
@@ -93,6 +97,9 @@ export const useStore = create<State>((set, get) => ({
   scenario: pref("scenario", "chennai_rush"),
   dataVersion: 0,
   catalog: {},
+  voices: null,
+  segments: [],
+  mic: { source: null, level: 0, speaking: false, progress: 0, stt: null, error: null },
 
   setConnected: (v) => set({ connected: v }),
 
@@ -109,6 +116,7 @@ export const useStore = create<State>((set, get) => ({
       demo: s.demo,
       scenarios: s.scenarios,
       replyLang: s.reply_lang,
+      voices: s.voices ?? st.voices,
       closing: {},
       dataVersion: st.dataVersion + 1,
     })),
@@ -197,8 +205,41 @@ export const useStore = create<State>((set, get) => ({
       case "settings":
         set({ replyLang: d.reply_lang });
         break;
+      case "speaker.segment":
+        set((s) => ({ segments: [...s.segments, d as SpeakerSegment].slice(-60) }));
+        break;
+      case "speaker.text":
+        set((s) => ({
+          segments: s.segments.map((g) => (g.id === d.segment_id ? { ...g, text: d.text } : g)),
+        }));
+        break;
+      case "stt.error": {
+        const why = d.status === 403 ? "Sarvam rejected the key (check SARVAM_API_KEY)"
+          : d.status === 429 ? "Sarvam rate limit, slow down" : `Speech-to-text failed (${d.status})`;
+        set((s) => ({
+          segments: s.segments.map((g) => (g.id === d.segment_id ? { ...g, error: why } : g)),
+          mic: { ...s.mic, error: why },
+        }));
+        break;
+      }
+      case "mic.state":
+        set((s) => ({
+          status: s.status ? { ...s.status, listening: d.listening } : s.status,
+          mic: d.listening ? s.mic : { ...s.mic, speaking: false },
+        }));
+        break;
+      case "mic.activity":
+        set((s) => ({ mic: { ...s.mic, speaking: d.speaking } }));
+        break;
+      case "voices.updated":
+        set((s) => ({
+          voices: d,
+          status: s.status ? { ...s.status, shop_enrolled: d.shop_enrolled, listening: d.listening }
+            : s.status,
+        }));
+        break;
       case "reset":
-        set({ reply: null });
+        set({ reply: null, segments: [] });
         get().refresh().catch(() => undefined);
         break;
       default:

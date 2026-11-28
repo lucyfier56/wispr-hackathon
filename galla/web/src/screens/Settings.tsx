@@ -10,9 +10,9 @@ const LANGS: { value: ReplyLang; label: string; sample: string; sample_en: strin
 ];
 
 const KEYS = [
-  { env: "SARVAM_API_KEY", what: "Live mic speech-to-text and Sarvam voice replies", flag: "stt_key_set" },
+  { env: "SARVAM_API_KEY", what: "Live mic speech-to-text (speaker labels work without it)", flag: "stt_key_set" },
   { env: "LLM_API_KEY + LLM_MODEL", what: "LLM parser for messy real speech (any OpenAI-compatible API, e.g. Groq free tier)", flag: "llm_key_set" },
-  { env: "ELEVENLABS_API_KEY", what: "Speaker separation in live mode (optional)", flag: "elevenlabs_key_set" },
+  { env: "ELEVENLABS_API_KEY", what: "Not needed: speakers are told apart on this laptop", flag: "elevenlabs_key_set" },
 ] as const;
 
 export function Settings() {

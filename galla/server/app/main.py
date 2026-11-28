@@ -1,10 +1,12 @@
-"""FastAPI app: REST API, the /ws/events stream, and the built React app on one port."""
+"""FastAPI app: REST API, the /ws/events stream, the /ws/audio mic stream, and the built
+React app on one port."""
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -13,7 +15,10 @@ from .config import REPLY_LANGS, Settings
 from .demo import DemoPlayer
 from .events import EventBus
 from .pipeline import Galla
-from .status import status
+from .speaker import LiveListener, Thresholds, VoiceService
+from .speaker.models import SAMPLE_RATE, pcm16_to_float
+from .status import status, stt_active
+from .stt import SarvamSTT
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -22,14 +27,32 @@ settings = Settings.from_env()
 bus = EventBus()
 galla: Galla
 demo: DemoPlayer
+voices: VoiceService
+live: Optional[WebSocket] = None          # the one active mic stream
+MAX_UPLOAD_S = 15 * 60                    # longest recording accepted for enrol / test
+
+
+def full_status() -> dict:
+    return status(settings, voices.status())
+
+
+def make_stt():
+    if not stt_active(settings):
+        return None
+    terms = [i.name_en for i in galla.catalog.items.values()]
+    return SarvamSTT(settings.sarvam_api_key, settings.sarvam_stt_mode,
+                     settings.sarvam_stt_lang, terms)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global galla, demo
+    global galla, demo, voices
     galla = Galla(settings.db_path, settings.reply_lang)
     demo = DemoPlayer(galla, bus)
-    logging.getLogger("galla").info("Galla ready: %s", status(settings))
+    voices = VoiceService(settings.speaker_model_dir, settings.data_dir,
+                          Thresholds(match=settings.speaker_match, new=settings.speaker_new,
+                                     vad_threshold=settings.speaker_vad_threshold))
+    logging.getLogger("galla").info("Galla ready: %s", full_status())
     yield
     await demo.stop()
 
@@ -91,13 +114,13 @@ async def health():
 
 @app.get("/api/status")
 async def get_status():
-    return status(settings)
+    return full_status()
 
 
 @app.get("/api/state")
 async def get_state():
-    return {**galla.snapshot(), "status": status(settings), "demo": demo.state(),
-            "scenarios": demo.list()}
+    return {**galla.snapshot(), "status": full_status(), "demo": demo.state(),
+            "scenarios": demo.list(), "voices": voices.status()}
 
 
 @app.get("/api/catalog")
@@ -208,7 +231,8 @@ async def demo_stop():
 @app.post("/api/reset")
 async def reset():
     await demo.stop()
-    return await emit(galla.reset())
+    voices.gallery.reset_customers()      # keeps the shopkeeper's voice
+    return await emit(galla.reset() + [("voices.updated", voices.status())])
 
 
 @app.post("/api/settings")
@@ -227,7 +251,7 @@ async def ws_events(ws: WebSocket):
     await ws.accept()
     bus.add(ws)
     try:
-        await ws.send_json({"type": "hello", "data": {"status": status(settings)}})
+        await ws.send_json({"type": "hello", "data": {"status": full_status()}})
         while True:
             await ws.receive_text()   # the client only listens; keeps the socket open
     except WebSocketDisconnect:
@@ -238,12 +262,106 @@ async def ws_events(ws: WebSocket):
 
 @app.websocket("/ws/audio")
 async def ws_audio(ws: WebSocket):
-    """Live mic. Speech-to-text is not wired in this build, so say why and close."""
+    """Live mic: the browser sends 16 kHz mono 16-bit PCM as binary messages (about 100 ms
+    each). Each stretch of speech gets a speaker label; with SARVAM_API_KEY it is also
+    transcribed and goes into the carts as that speaker. One mic at a time."""
+    global live
     await ws.accept()
-    s = status(settings)
-    code = "not_ready" if s["stt_key_set"] else "key_not_set"
-    await ws.send_json({"type": "error", "code": code, "provider": "sarvam"})
-    await ws.close()
+    if not voices.ready:
+        await ws.send_json({"type": "error", "code": "voiceprints_unavailable",
+                            "detail": voices.error})
+        await ws.close()
+        return
+    if live is not None:                   # a new mic takes over from the old one
+        try:
+            await live.close(code=4000)
+        except Exception:
+            pass
+    live = ws
+    stt = make_stt()
+    listener = LiveListener(voices, galla, bus.publish, stt)
+    voices.listening = True
+    await bus.publish([("mic.state", {"listening": True, "stt": stt.name if stt else None}),
+                       ("voices.updated", voices.status())])
+    await ws.send_json({"type": "ready", "stt": stt.name if stt else None,
+                        "shop_enrolled": voices.gallery.shop is not None,
+                        "sample_rate": SAMPLE_RATE})
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("bytes"):
+                await listener.feed(msg["bytes"])
+            elif msg.get("text") == "stop":
+                break
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        await listener.close()
+        if stt:
+            await stt.aclose()
+        if live is ws:
+            live = None
+            voices.listening = False
+            await bus.publish([("mic.state", {"listening": False}),
+                               ("voices.updated", voices.status())])
+
+
+# --------------------------------------------------------------------------- voices
+async def read_pcm(request: Request):
+    body = await request.body()
+    if len(body) > MAX_UPLOAD_S * SAMPLE_RATE * 2:
+        raise HTTPException(413, f"recording longer than {MAX_UPLOAD_S // 60} minutes")
+    if len(body) < SAMPLE_RATE * 2:
+        raise HTTPException(400, "send at least 1 second of 16 kHz mono 16-bit PCM")
+    return pcm16_to_float(body)
+
+
+def need_voices():
+    if not voices.ready:
+        raise HTTPException(503, f"voiceprints unavailable: {voices.error}")
+
+
+@app.get("/api/voices")
+async def get_voices():
+    return {**voices.status(), "voices": voices.voices()}
+
+
+@app.post("/api/voices/enroll")
+async def enroll_shop(request: Request):
+    """Body: raw 16 kHz mono 16-bit PCM of the shopkeeper talking alone for 30-60 s."""
+    need_voices()
+    samples = await read_pcm(request)
+    try:
+        quality = await asyncio.to_thread(voices.enroll, samples)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    await bus.publish([("voices.updated", voices.status())])
+    return {**voices.status(), "quality": quality}
+
+
+@app.delete("/api/voices/shop")
+async def forget_shop():
+    need_voices()
+    voices.forget_shop()
+    await bus.publish([("voices.updated", voices.status())])
+    return voices.status()
+
+
+@app.post("/api/voices/reset")
+async def reset_voices():
+    voices.gallery.reset_customers()
+    await bus.publish([("voices.updated", voices.status())])
+    return voices.status()
+
+
+@app.post("/api/voices/label")
+async def label_recording(request: Request):
+    """Body: raw 16 kHz mono 16-bit PCM. Returns who spoke when; doesn't touch the carts."""
+    need_voices()
+    samples = await read_pcm(request)
+    return await asyncio.to_thread(voices.label_recording, samples)
 
 
 # --------------------------------------------------------------------------- web app

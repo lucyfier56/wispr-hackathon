@@ -44,9 +44,10 @@ Copy `.env.example` to `.env`, fill in whatever you have, and run `docker compos
 
 | Key | Unlocks | Free tier | Status |
 |---|---|---|---|
-| `SARVAM_API_KEY` | Live mic speech-to-text (Tamil/Hindi/English) and Sarvam voice replies | ₹100 signup credit (about 200 min of speech-to-text) | next build |
+| `SARVAM_API_KEY` | Live mic speech-to-text (Tamil/Hindi/English), so speech fills the carts | ₹100 signup credit (about 200 min of speech) | ready |
 | `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` | LLM parser for messy real speech. Works with any OpenAI-compatible API | Groq or Gemini free tier | next build |
-| `ELEVENLABS_API_KEY` | Telling speakers apart in live mode | About 30 min on the free plan | next build |
+
+Telling speakers apart needs no key: it runs on the laptop (see below).
 
 If a key is missing, or a service is down or rate-limited, Galla falls back to its free built-in part and nothing crashes.
 
@@ -68,23 +69,81 @@ mic ─► speech-to-text ─► who is speaking ─► parser ─► cart engin
   - if several carts match, it asks which one
   - if none match, it flags the payment
   - carts with **?** lines never match
-- **Privacy:** audio is never written to disk. Galla stores only utterance text and bills.
+- **Speaker layer** (`server/app/speaker/`): see the next section.
+- **Privacy:** audio is never written to disk. Galla stores utterance text, bills, and the
+  shopkeeper's voiceprint (192 numbers, not audio). Voiceprints never leave the laptop.
+
+## Live mic and speakers
+
+Each stretch of speech is cut out on the laptop, given a speaker label, and only then sent for
+text, so a customer's items always land in their own cart.
+
+```
+browser mic ─► 16 kHz PCM ─► /ws/audio ─► auto-gain ─► speech detector (Silero VAD)
+                                                              │ one clip per stretch of speech
+                                     voiceprint (CAM++, ~30 ms) ─► match: Shopkeeper / Customer N / unsure
+                                                              │
+                          Sarvam speech-to-text (saaras:v4, translit) ─► parser ─► that speaker's cart
+```
+
+- **Models:** Silero VAD and 3D-Speaker CAM++ through `sherpa-onnx` on the CPU (no PyTorch,
+  about 29 MB, downloaded and checksum-checked when the image is built).
+- **Shopkeeper:** enrolled once on the **Voices** tab (30–60 s of them talking alone, saved in the
+  data volume). Customers are picked up as they speak: a voice that matches nobody (score below
+  `SPEAKER_NEW`) gets the next customer number; one that matches (`SPEAKER_MATCH` or above) keeps it.
+- **When unsure,** Galla doesn't guess. Clips under 0.5 s, or a score between the two
+  thresholds, carry on from whoever just spoke if they follow within 0.8 s; otherwise they are
+  "unknown", and items said by an unknown voice go to the **Which customer?** tray.
+- **Without `SARVAM_API_KEY`** the mic still works and shows who spoke when, with no text.
+- **Speed:** a label is ready about 0.5 s after someone stops talking (0.4 s of silence to be sure
+  they stopped, plus about 0.1 s of work).
+- **Known limit:** a quiet customer in a loud room (under about 6 dB above the noise) is not
+  picked up. Put the laptop, or a cheap clip-on mic, close to where customers stand.
+
+### Testing the speaker layer
+
+1. **Enroll the shopkeeper.** Voices tab → **Record shopkeeper**. Read the lines shown, 30–60 s,
+   nobody else talking. Aim for consistency of 0.6 or more.
+2. **Live test.** Voices tab → **Start listening**. Take turns with two or three people, a sentence
+   or two each. The shopkeeper should always show as *Shopkeeper*; each new person should get the
+   next *Customer* number and keep it. Hover a row to see the scores behind each decision.
+3. **Test a recording.** Record a role-play on a phone, then **Load a recording** on the Voices
+   tab (any format the browser plays). You get a timeline of who spoke when; click a row to hear
+   it. **Play into the counter** streams it through the live path, so with `SARVAM_API_KEY` set
+   the carts fill exactly as they would from the mic. Record once, replay as often as you like.
+4. **Tune the thresholds** on your own voices. Record 5–10 short clips per person, named
+   `<person>_<n>.wav` (on a Mac: `afconvert -f WAVE -d LEI16@16000 -c 1 in.m4a out.wav`), then:
+
+   ```bash
+   docker compose cp ./clips galla:/tmp/clips
+   docker compose exec galla python -m app.speaker.cli calibrate /tmp/clips
+   docker compose exec galla python -m app.speaker.cli label /tmp/clips/rush.wav --shop /tmp/clips/shop.wav
+   ```
+
+   `calibrate` prints same-voice and different-voice score ranges by clip length and suggests
+   `SPEAKER_MATCH` / `SPEAKER_NEW` for `.env`.
 
 ## Project layout
 
 ```
 docker-compose.yml   Dockerfile (multi-stage: Node build → Python runtime)   .env.example
-server/  FastAPI app (app/), seed/catalog.json (36 items with Tamil and Hindi names),
-         scenarios/*.json (demo scripts), tests/ (pytest)
-web/     React + Vite + TypeScript app (Counter, Bills, Khata, Catalog, Settings)
+server/  FastAPI app (app/; app/speaker/ = voiceprints, app/stt.py = Sarvam),
+         seed/catalog.json (37 items with Tamil and Hindi names), scenarios/*.json (demo scripts),
+         scripts/fetch_models.py, tests/ (pytest)
+web/     React + Vite + TypeScript app (Counter, Bills, Khata, Catalog, Voices, Settings)
 ```
 
 ## Development
 
 ```bash
-# Backend tests (no local Python needed)
+# Backend tests (no local Python needed). The real-voice tests in tests/test_speaker_audio.py
+# also need the models and sherpa-onnx's test clips (https://github.com/csukuangfj/sr-data):
+# mount them and set GALLA_TEST_AUDIO + SPEAKER_MODEL_DIR; otherwise they are skipped.
 docker run --rm -v "$PWD/server":/app -w /app python:3.11-slim \
   sh -c "pip install -q -r requirements-dev.txt && pytest -q"
+
+# Or inside the running app (models already there):
+docker compose exec galla sh -c "pip install -q pytest && pytest -q"
 
 # Backend with reload, then the web app with hot reload (Vite proxies /api and /ws to :8000)
 cd server && pip install -r requirements-dev.txt && uvicorn app.main:app --reload

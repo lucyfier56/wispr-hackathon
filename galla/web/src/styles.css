@@ -256,3 +256,57 @@ table.catalog { width: 100%; border-collapse: collapse; background: var(--panel)
 @keyframes stamp { from { opacity: 0; transform: scale(1.4); } to { opacity: 1; transform: none; } }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* ------------------------------------------------------------------ voices */
+.voices .panel { margin-bottom: 1rem; max-width: 980px; }
+.voices .lead { max-width: 760px; margin-bottom: 1rem; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; }
+.ok-line { color: var(--ok); font-weight: 600; }
+.ok-line .hint { font-weight: 400; }
+label.file { position: relative; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.75rem; background: #fff; }
+label.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+label.file.disabled { opacity: 0.5; pointer-events: none; }
+.toggle.inline { margin: 0; font-size: 0.88rem; }
+.small { font-size: 0.78rem; }
+.muted { color: var(--muted); }
+.script { margin: 0.4rem 0 0.8rem; padding-left: 1.3rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 1.02rem; }
+.rec-bar { display: flex; align-items: center; gap: 0.7rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.rec-dot { width: 11px; height: 11px; border-radius: 50%; background: #dc2626; animation: blink 1s steps(1) infinite; }
+
+.meter { display: inline-block; width: 110px; height: 8px; border-radius: 999px; background: #e9e3d5; overflow: hidden; vertical-align: middle; }
+.meter i { display: block; height: 100%; background: var(--faint); transition: width 0.08s linear; }
+.meter.speaking i { background: var(--ok); }
+
+.spk { display: inline-block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.1rem 0.45rem; border-radius: 6px; white-space: nowrap; background: #eee8da; color: var(--muted); }
+.spk.shop { background: var(--brand); color: #f6efe0; }
+.spk[class*="c-"] { background: var(--c); color: #fff; }
+.spk.unknown { background: #fff; border: 1px dashed var(--faint); }
+
+.segs { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.segs.long { max-height: 340px; overflow-y: auto; }
+.seg { display: grid; grid-template-columns: 70px 118px minmax(150px, 230px) 1fr; gap: 0.6rem; align-items: baseline; font-size: 0.88rem; padding: 0.2rem 0.3rem; border-radius: 7px; animation: rise 0.25s ease-out; }
+.seg:nth-child(odd) { background: #f8f4ea; }
+.seg time { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 0.78rem; }
+.seg .spk { text-align: center; }
+.seg .why { color: var(--muted); font-size: 0.8rem; }
+.seg .said em { color: var(--faint); }
+.heard { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0.7rem 0 0.2rem; font-size: 0.85rem; color: var(--muted); }
+.heard-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+.live-strip { margin-bottom: 1rem; border-color: var(--line); }
+.live-strip.on { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.12), var(--shadow); }
+.live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; font-size: 0.9rem; }
+.live-strip .segs { margin-top: 0.4rem; }
+
+.timeline { position: relative; height: 34px; margin: 0.9rem 0 0.3rem; background: #f3eee2; border-radius: 8px; overflow: hidden; }
+.tl { position: absolute; top: 4px; bottom: 4px; border: 0; padding: 0; border-radius: 4px; background: var(--faint); cursor: pointer; }
+.tl.shop { background: var(--brand); }
+.tl[class*="c-"] { background: var(--c); }
+.tl.unknown { background: repeating-linear-gradient(45deg, #cfc6b2, #cfc6b2 3px, #fff 3px, #fff 6px); }
+.tl:hover { filter: brightness(1.2); }
+.segtable { width: 100%; border-collapse: collapse; margin-top: 0.6rem; font-size: 0.86rem; }
+.segtable th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
+.segtable td { padding: 0.3rem 0.5rem; border-bottom: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
+.segtable tbody tr { cursor: pointer; }
+.segtable tbody tr:hover { background: #f8f4ea; }
+@media (max-width: 760px) { .seg { grid-template-columns: 1fr 1fr; } }
