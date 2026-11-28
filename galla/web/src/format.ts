@@ -23,6 +23,12 @@ export function qtyText(l: Line): string {
   }
 }
 
+/** Speech-to-text provider name for the UI, or null when there is no live text. */
+export function sttLabel(stt: string | null | undefined): string | null {
+  return stt === "sarvam" ? "Sarvam" : stt === "groq" ? "Groq Whisper" : null;
+}
+export const NO_STT_HINT = "add SARVAM_API_KEY or GROQ_API_KEY";
+
 export const METHOD_LABEL: Record<Method, string> = {
   upi: "UPI",
   cash: "Cash",

@@ -17,8 +17,13 @@ from .events import EventBus
 from .pipeline import Galla
 from .speaker import LiveListener, Thresholds, VoiceService
 from .speaker.models import SAMPLE_RATE, pcm16_to_float
-from .status import status, stt_active
-from .stt import SarvamSTT
+from .speaker import speechmatics_live as sm
+from .speaker.pyannote_live import PyannoteLive
+from .nlu.romanize import Romanizer
+from .status import diarizer, status, stt_provider
+from .stt import MAX_NAMES, GroqWhisperSTT, SarvamSTT, describe_stt, keyterm_list
+from .nlu.llm_parser import GROQ_MODELS, LLMParser
+from .bench import LineRecorder
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -36,25 +41,53 @@ def full_status() -> dict:
     return status(settings, voices.status())
 
 
+def make_diarizer():
+    """The live speaker labeller for one mic session, or None for local voiceprints only."""
+    kind = diarizer(settings)
+    if kind == "pyannote":
+        return PyannoteLive(settings.pyannoteai_api_key, publish=bus.publish)
+    if kind == "speechmatics":
+        return sm.SpeechmaticsLive(settings.speechmatics_api_key, settings.speechmatics_lang,
+                                   settings.speechmatics_model,
+                                   sm.load_shop_ids(settings.data_dir), publish=bus.publish,
+                                   sensitivity=settings.speechmatics_sensitivity,
+                                   prefer_current=settings.speechmatics_prefer_current,
+                                   max_delay=settings.speechmatics_max_delay)
+    return None
+
+
 def make_stt():
-    if not stt_active(settings):
-        return None
-    terms = [i.name_en for i in galla.catalog.items.values()]
-    return SarvamSTT(settings.sarvam_api_key, settings.sarvam_stt_mode,
-                     settings.sarvam_stt_lang, terms)
+    provider = stt_provider(settings)
+    if provider == "groq":
+        return GroqWhisperSTT(settings.groq_api_key, settings.groq_stt_model,
+                              settings.groq_stt_lang, Romanizer.for_catalog(galla.catalog))
+    if provider == "sarvam":
+        def terms():          # read per clip, so a new khata name helps from the next line
+            return keyterm_list(galla.catalog, galla.ledger.recent_names(MAX_NAMES))
+        return SarvamSTT(settings.sarvam_api_key, settings.sarvam_stt_mode,
+                         settings.sarvam_stt_lang, terms,
+                         romanize=Romanizer.for_catalog(galla.catalog))
+    return None
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global galla, demo, voices
     galla = Galla(settings.db_path, settings.reply_lang)
+    if settings.llm_api_key and settings.llm_model:
+        extra = GROQ_MODELS if "api.groq.com" in settings.llm_base_url else ()
+        galla.llm = LLMParser(settings.llm_base_url, settings.llm_api_key, galla.catalog,
+                              [settings.llm_model, *extra], mentions=galla.parser.items_in)
     demo = DemoPlayer(galla, bus)
     voices = VoiceService(settings.speaker_model_dir, settings.data_dir,
                           Thresholds(match=settings.speaker_match, new=settings.speaker_new,
-                                     vad_threshold=settings.speaker_vad_threshold))
+                                     vad_threshold=settings.speaker_vad_threshold,
+                                     max_line_s=settings.speaker_max_line_s))
     logging.getLogger("galla").info("Galla ready: %s", full_status())
     yield
     await demo.stop()
+    if galla.llm:
+        await galla.llm.aclose()
 
 
 app = FastAPI(title="Galla", version="0.1.0", lifespan=lifespan)
@@ -93,7 +126,7 @@ class AssignIn(BaseModel):
 
 
 class DemoIn(BaseModel):
-    scenario: str = "chennai_rush"
+    scenario: str = "kirana_rush"
     speed: float = 1.0
 
 
@@ -161,8 +194,8 @@ async def get_scenarios():
 # --------------------------------------------------------------------------- write
 @app.post("/api/utterance")
 async def post_utterance(body: UtteranceIn):
-    return await emit(galla.process_utterance(body.speaker_role, body.text, body.customer_key,
-                                              body.lang))
+    return await emit(await galla.process_utterance_async(body.speaker_role, body.text,
+                                                          body.customer_key, body.lang))
 
 
 @app.post("/api/payments/simulate")
@@ -279,11 +312,33 @@ async def ws_audio(ws: WebSocket):
             pass
     live = ws
     stt = make_stt()
-    listener = LiveListener(voices, galla, bus.publish, stt)
+    pya = make_diarizer()
+    if pya:
+        await pya.start()            # connects in the background (~4 s); local labels until then
+    dname = pya.name if pya else "local"
+    recorder = None
+    if settings.bench_record:          # BENCH_RECORD=1: keep this session for the test bench
+        try:
+            recorder = LineRecorder(settings.bench_dir, {
+                "source": "mic", "stt": describe_stt(stt), "diarizer": dname,
+                "diarizer_shop_enrolled": bool(getattr(pya, "shop_ids", None)),
+                "diarizer_config": {k: getattr(pya, k) for k in
+                                    ("sensitivity", "prefer_current", "max_delay")
+                                    if hasattr(pya, k)},
+                "split_speakers": settings.speaker_split,
+                "max_line_s": settings.speaker_max_line_s,
+                "shop_enrolled": voices.gallery.shop is not None})
+        except OSError as exc:
+            logging.getLogger("galla").warning("test bench recording is off: %s", exc)
+    listener = LiveListener(voices, galla, bus.publish, stt, diarizer=pya, recorder=recorder,
+                            split_speakers=settings.speaker_split)
     voices.listening = True
-    await bus.publish([("mic.state", {"listening": True, "stt": stt.name if stt else None}),
+    await bus.publish([("mic.state", {"listening": True, "stt": stt.name if stt else None,
+                                      "diarizer": dname,
+                                      "bench": recorder.name if recorder else None}),
                        ("voices.updated", voices.status())])
     await ws.send_json({"type": "ready", "stt": stt.name if stt else None,
+                        "diarizer": dname,
                         "shop_enrolled": voices.gallery.shop is not None,
                         "sample_rate": SAMPLE_RATE})
     try:
@@ -338,13 +393,28 @@ async def enroll_shop(request: Request):
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     await bus.publish([("voices.updated", voices.status())])
+    if settings.speechmatics_api_key:
+        asyncio.create_task(enroll_speechmatics(samples))
     return {**voices.status(), "quality": quality}
+
+
+async def enroll_speechmatics(samples) -> None:
+    """Also teach Speechmatics the shopkeeper's voice, so its live labels name them."""
+    log = logging.getLogger("galla")
+    try:
+        ids = await sm.enroll(settings.speechmatics_api_key, samples, settings.speechmatics_lang,
+                              settings.speechmatics_model)
+        sm.save_shop_ids(settings.data_dir, ids, settings.speechmatics_lang)
+        log.info("shopkeeper enrolled with Speechmatics (%d identifiers)", len(ids))
+    except Exception as exc:
+        log.warning("Speechmatics enrolment failed: %s", exc)
 
 
 @app.delete("/api/voices/shop")
 async def forget_shop():
     need_voices()
     voices.forget_shop()
+    sm.forget_shop_ids(settings.data_dir)
     await bus.publish([("voices.updated", voices.status())])
     return voices.status()
 

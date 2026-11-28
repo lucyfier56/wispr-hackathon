@@ -29,6 +29,7 @@ class Thresholds:
     max_customers: int = 8
     max_exemplars: int = 12
     vad_threshold: float = 0.4   # speech detector (after auto-gain); lower hears quieter speech
+    max_line_s: float = 8.0      # a longer stretch of speech is cut (at the likeliest pause)
 
 
 @dataclass

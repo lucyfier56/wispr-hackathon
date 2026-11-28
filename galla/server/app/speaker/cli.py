@@ -26,7 +26,7 @@ def _service(args) -> VoiceService:
     s = Settings.from_env()
     t = Thresholds(match=args.match if args.match is not None else s.speaker_match,
                    new=args.new if args.new is not None else s.speaker_new,
-                   vad_threshold=s.speaker_vad_threshold)
+                   vad_threshold=s.speaker_vad_threshold, max_line_s=s.speaker_max_line_s)
     svc = VoiceService(s.speaker_model_dir, "/tmp/galla-cli", t)   # never touches saved data
     if not svc.ready:
         sys.exit(f"voiceprints unavailable: {svc.error}")

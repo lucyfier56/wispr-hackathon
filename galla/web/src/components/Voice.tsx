@@ -1,3 +1,4 @@
+import { NO_STT_HINT, sttLabel } from "../format";
 import { isActive, startListening, stopListening } from "../live";
 import { useStore } from "../store";
 import type { Color, SpeakerDecision, SpeakerSegment } from "../types";
@@ -11,7 +12,21 @@ export const REASONS: Record<string, string> = {
   short: "too short to tell",
   uncertain: "not sure whose voice",
   ambiguous: "two voices sound alike",
+  pyannote: "pyannote live",
+  "pyannote+voiceprint": "pyannote, corrected by voiceprint",
+  speechmatics: "Speechmatics live",
+  "speechmatics+voiceprint": "Speechmatics, corrected by voiceprint",
 };
+
+const DIARIZER_NAMES: Record<string, string> = { pyannote: "pyannote", speechmatics: "Speechmatics" };
+
+function diarizerTag(state: string, name: string | null): [string, string] | null {
+  const n = DIARIZER_NAMES[name ?? ""] ?? name ?? "live";
+  if (state === "connecting") return ["pending", `speakers: ${n} connecting…`];
+  if (state === "live") return ["ok", `speakers: ${n} live`];
+  if (state === "failed") return ["warn", `speakers: local (${n} failed)`];
+  return null;
+}
 
 /** Colour for a speaker: their cart's colour if they have one, else by customer number. */
 export function useSpeakerColor() {
@@ -72,11 +87,15 @@ export function LiveStrip() {
         <b>{on ? (mic.source === "file" ? "Playing a recording as live" : "Listening") : "Mic off"}</b>
         {on && <LevelMeter level={mic.level} speaking={mic.speaking} />}
         {on && !mic.stt && (
-          <span className="tag warn" title="Add SARVAM_API_KEY to .env to turn speech into text and carts">
+          <span className="tag warn" title="Add SARVAM_API_KEY or GROQ_API_KEY to .env to turn speech into text and carts">
             speakers only · no text
           </span>
         )}
-        {on && mic.stt && <span className="tag ok">text: {mic.stt}</span>}
+        {on && mic.stt && <span className="tag ok">text: {sttLabel(mic.stt) ?? mic.stt}</span>}
+        {on && mic.diarizer && (() => {
+          const tag = diarizerTag(mic.diarizer, mic.diarizerName);
+          return tag && <span className={`tag ${tag[0]}`}>{tag[1]}</span>;
+        })()}
         {mic.error && <span className="warn-text">{mic.error}</span>}
         {!status?.shop_enrolled && <span className="warn-text">Shopkeeper's voice not enrolled (Voices tab)</span>}
       </div>
@@ -92,7 +111,7 @@ export function MicButton() {
   const enrolled = Boolean(status?.shop_enrolled);
   const title = !ready ? `Voiceprints unavailable: ${status?.voiceprint_error || "starting"}`
     : !enrolled ? "Enroll the shopkeeper's voice first (Voices tab)"
-    : status?.stt === "sarvam" ? "Listen to the counter" : "Listen for speakers (add SARVAM_API_KEY for text and carts)";
+    : sttLabel(status?.stt) ? "Listen to the counter" : `Listen for speakers (${NO_STT_HINT} for text and carts)`;
   return on ? (
     <button className="primary stop" onClick={() => stopListening()}>■ Stop mic</button>
   ) : (

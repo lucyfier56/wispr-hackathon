@@ -1,6 +1,6 @@
 export type Color = "blue" | "green" | "orange" | "purple" | "teal" | "pink";
 export type Method = "upi" | "cash" | "credit";
-export type ReplyLang = "ta-IN" | "hi-IN" | "en-IN";
+export type ReplyLang = "hi-IN" | "en-IN";
 
 export interface Line {
   id: string;
@@ -105,6 +105,11 @@ export interface Summary {
 export interface Status {
   stt: string;
   stt_key_set: boolean;
+  sarvam_key_set: boolean;
+  groq_key_set: boolean;
+  diarizer: "pyannote" | "speechmatics" | "local";
+  pyannote_key_set: boolean;
+  speechmatics_key_set: boolean;
   live_mic_ready: boolean;
   voiceprints: boolean;
   voiceprint_error: string;
@@ -182,7 +187,6 @@ export interface LedgerEntry {
 export interface Item {
   id: string;
   name_en: string;
-  name_ta: string;
   name_hi: string;
   unit: string;
   price_inr: number;
@@ -271,6 +275,10 @@ export interface MicState {
   progress: number;
   stt: string | null;
   error: string | null;
+  /** live diarizer stream: connecting | live | failed | closed (null when labels are local) */
+  diarizer: string | null;
+  /** which live diarizer: "pyannote" | "speechmatics" (null when labels are local) */
+  diarizerName: string | null;
 }
 
 export interface ServerEvent {

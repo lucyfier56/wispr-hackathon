@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "./api";
+import { sttLabel } from "./format";
 import { chime, speak } from "./speech";
 import type {
   Cart, Clarification, ClosingCart, DemoState, MicState, PartialLine, Payment, Reply, ReplyLang,
@@ -90,16 +91,16 @@ export const useStore = create<State>((set, get) => ({
   reply: null,
   demo: { running: false, scenario: null, step: 0, total: 0, speed: 1 },
   scenarios: [],
-  replyLang: "ta-IN",
+  replyLang: "hi-IN",
   ttsOn: pref("ttsOn", true),
   chimeOn: pref("chimeOn", true),
   speed: pref("speed", 1),
-  scenario: pref("scenario", "chennai_rush"),
+  scenario: pref("scenario", "kirana_rush"),
   dataVersion: 0,
   catalog: {},
   voices: null,
   segments: [],
-  mic: { source: null, level: 0, speaking: false, progress: 0, stt: null, error: null },
+  mic: { source: null, level: 0, speaking: false, progress: 0, stt: null, error: null, diarizer: null, diarizerName: null },
 
   setConnected: (v) => set({ connected: v }),
 
@@ -115,6 +116,9 @@ export const useStore = create<State>((set, get) => ({
       summary: s.summary,
       demo: s.demo,
       scenarios: s.scenarios,
+      // A scenario saved in this browser may no longer exist (e.g. a renamed demo).
+      scenario: s.scenarios.some((x) => x.name === st.scenario) ? st.scenario
+        : (s.scenarios.find((x) => x.name === "kirana_rush") ?? s.scenarios[0])?.name ?? st.scenario,
       replyLang: s.reply_lang,
       voices: s.voices ?? st.voices,
       closing: {},
@@ -214,8 +218,9 @@ export const useStore = create<State>((set, get) => ({
         }));
         break;
       case "stt.error": {
-        const why = d.status === 403 ? "Sarvam rejected the key (check SARVAM_API_KEY)"
-          : d.status === 429 ? "Sarvam rate limit, slow down" : `Speech-to-text failed (${d.status})`;
+        const name = sttLabel(get().status?.stt) ?? "Speech-to-text";
+        const why = d.status === 401 || d.status === 403 ? `${name} rejected the key (check .env)`
+          : d.status === 429 ? `${name} rate limit, slow down` : `Speech-to-text failed (${d.status})`;
         set((s) => ({
           segments: s.segments.map((g) => (g.id === d.segment_id ? { ...g, error: why } : g)),
           mic: { ...s.mic, error: why },
@@ -230,6 +235,10 @@ export const useStore = create<State>((set, get) => ({
         break;
       case "mic.activity":
         set((s) => ({ mic: { ...s.mic, speaking: d.speaking } }));
+        break;
+      case "diarizer.state":
+        set((s) => ({ mic: { ...s.mic, diarizer: d.state, diarizerName: d.name ?? s.mic.diarizerName,
+          error: d.state === "failed" ? `${d.name ?? "speaker"} stream failed, using local voiceprints (${d.error})` : s.mic.error } }));
         break;
       case "voices.updated":
         set((s) => ({

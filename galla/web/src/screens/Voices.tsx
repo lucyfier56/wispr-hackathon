@@ -4,6 +4,7 @@ import { decodeFile, playPcm, RATE, recordMic, stopPlayback } from "../audio";
 import {
   LevelMeter, REASONS, SegmentRow, SpeakerChip, useSpeakerColor,
 } from "../components/Voice";
+import { NO_STT_HINT, sttLabel } from "../format";
 import { replayRecording, startListening, stopListening } from "../live";
 import { useStore } from "../store";
 import type { Color, EnrolQuality, LabelResult, SpeakerDecision } from "../types";
@@ -187,8 +188,8 @@ function LivePanel() {
         )}
         {on && <LevelMeter level={mic.level} speaking={mic.speaking} />}
         {on && <span className="hint">{mic.speaking ? "hearing speech…" : "waiting for speech"}</span>}
-        <span className={`tag ${status?.stt === "sarvam" ? "ok" : ""}`}>
-          {status?.stt === "sarvam" ? "text + carts: Sarvam" : "speakers only (no SARVAM_API_KEY)"}
+        <span className={`tag ${sttLabel(status?.stt) ? "ok" : ""}`}>
+          {sttLabel(status?.stt) ? `text + carts: ${sttLabel(status?.stt)}` : `speakers only (${NO_STT_HINT})`}
         </span>
         <button className="link" onClick={() => {
           api.resetVoices().then((v) => useStore.setState({ voices: v, segments: [] }));
@@ -273,7 +274,7 @@ function RecordingPanel() {
         ) : (
           <>
             <button className="ghost" disabled={mic.source !== null}
-              title="Stream it through the live path: speaker labels, and text and carts if SARVAM_API_KEY is set"
+              title="Stream it through the live path: speaker labels, and text and carts if a speech-to-text key is set"
               onClick={() => replayRecording(pcm, aloud).catch(() => undefined)}>
               ▶ Play into the counter
             </button>

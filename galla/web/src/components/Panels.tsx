@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { money } from "../format";
+import { money, sttLabel } from "../format";
 import { useStore } from "../store";
 import type { Color, Status, TranscriptLine } from "../types";
 import { MicButton } from "./Voice";
@@ -13,8 +13,8 @@ function chipsFor(s: Status | null): Chip[] {
   return [
     {
       label: "Live text",
-      value: s.stt === "sarvam" ? "Sarvam" : "SARVAM key not set",
-      tone: s.stt === "sarvam" ? "ok" : "off",
+      value: sttLabel(s.stt) ?? "STT key not set",
+      tone: sttLabel(s.stt) ? "ok" : "off",
     },
     {
       label: "Parser",
@@ -25,7 +25,9 @@ function chipsFor(s: Status | null): Chip[] {
     { label: "Voice", value: s.tts === "sarvam" ? "Sarvam" : "browser", tone: "ok" },
     {
       label: "Speakers",
-      value: !s.voiceprints ? "unavailable" : s.shop_enrolled ? "voiceprints" : "shopkeeper not enrolled",
+      value: !s.voiceprints ? "unavailable" : !s.shop_enrolled ? "shopkeeper not enrolled"
+        : s.diarizer === "pyannote" ? "pyannote + voiceprint"
+        : s.diarizer === "speechmatics" ? "Speechmatics + voiceprint" : "voiceprints",
       tone: !s.voiceprints ? "off" : s.shop_enrolled ? "ok" : "pending",
     },
   ];

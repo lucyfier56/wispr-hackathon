@@ -2,8 +2,8 @@
 from .conftest import T0, play
 
 
-def test_golden_chennai_rush(galla):
-    events, said = play(galla, "chennai_rush")
+def test_golden_kirana_rush(galla):
+    events, said = play(galla, "kirana_rush")
 
     opened = [d for t, d in events if t == "cart.opened"]
     assert [(c["letter"], c["color"]) for c in opened] == [("A", "blue"), ("B", "green")]

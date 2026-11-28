@@ -10,8 +10,7 @@ function LineRow({ cart, line, live }: { cart: Cart; line: Line; live: boolean }
   const catalog = useStore((s) => s.catalog);
   const replyLang = useStore((s) => s.replyLang);
   const item = line.item_id ? catalog[line.item_id] : undefined;
-  const local = !item ? null : replyLang === "ta-IN" ? item.name_ta
-    : replyLang === "hi-IN" ? item.name_hi : null;
+  const local = item && replyLang === "hi-IN" ? item.name_hi : null;
   const mark = line.uncertain ? "?" : line.confirmed ? "✓" : "•";
   const cls = ["line", line.uncertain && "uncertain", line.confirmed && "confirmed",
     line.review && "review"].filter(Boolean).join(" ");

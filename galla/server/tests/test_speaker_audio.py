@@ -86,7 +86,7 @@ class ScriptedSTT:
 
     async def transcribe(self, samples):
         self.calls += 1
-        return "oru Maggi", "ta-IN"
+        return "ek Maggi", "hi-IN"
 
 
 def test_live_mic_fills_the_right_cart(svc):

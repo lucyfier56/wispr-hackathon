@@ -22,7 +22,8 @@ function openSocket(): Promise<WebSocket> {
       try {
         const msg = JSON.parse(m.data);
         if (msg.type === "ready") {
-          setMic({ stt: msg.stt ?? null });
+          const remote = msg.diarizer && msg.diarizer !== "local" ? msg.diarizer : null;
+          setMic({ stt: msg.stt ?? null, diarizer: remote ? "connecting" : null, diarizerName: remote });
           resolve(ws);
         } else if (msg.type === "error") {
           reject(new Error(ERRORS[msg.code] ?? msg.detail ?? msg.code));

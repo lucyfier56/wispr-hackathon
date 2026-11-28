@@ -1,4 +1,4 @@
-"""The Sarvam request is built the way the docs describe (checked against a fake server)."""
+"""Sarvam and Groq requests are built the way the docs describe (checked against fake servers)."""
 import asyncio
 import io
 import json
@@ -8,7 +8,9 @@ import httpx
 import numpy as np
 import pytest
 
-from app.stt import SarvamSTT, STTError
+from app.config import Settings
+from app.status import stt_provider
+from app.stt import GroqWhisperSTT, SarvamSTT, STTError
 
 
 def run(coro):
@@ -73,3 +75,75 @@ def test_bad_key_raises():
     with pytest.raises(STTError) as err:
         run(stt.transcribe(np.zeros(8000, dtype=np.float32)))
     assert err.value.status == 403
+
+
+# --------------------------------------------------------------------------- Groq Whisper
+def groq_body(*segments):
+    return {"text": " ".join(s[0] for s in segments), "language": "Hindi",
+            "segments": [{"text": t, "avg_logprob": lp, "no_speech_prob": nsp,
+                          "compression_ratio": 1.1} for t, lp, nsp in segments]}
+
+
+def fake_groq(seen, responses):
+    """responses: list of (status, body), served in order; every request is recorded."""
+    seen.setdefault("requests", [])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["requests"].append(request)
+        status, body = responses[min(len(seen["requests"]), len(responses)) - 1]
+        return httpx.Response(status, json=body)
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+def test_groq_request_and_romanized_text():
+    seen = {}
+    body = groq_body((" दो दूध, एक मैगी", -0.1, 0.01))
+    stt = GroqWhisperSTT("gsk-test", language="hi-IN", romanize=lambda t: t.replace("दो दूध", "do doodh"),
+                         client=fake_groq(seen, [(200, body)]))
+    text, lang = run(stt.transcribe(np.zeros(16000, dtype=np.float32)))
+    assert (text, lang) == ("do doodh, एक मैगी", "hi-IN")
+    r = seen["requests"][0]
+    assert str(r.url) == "https://api.groq.com/openai/v1/audio/transcriptions"
+    assert r.headers["authorization"] == "Bearer gsk-test"
+    fields, wav = form_fields(r)
+    assert fields == {"model": "whisper-large-v3", "response_format": "verbose_json",
+                      "temperature": "0", "language": "hi"}      # no prompt: it leaks into noise
+    with wave.open(io.BytesIO(wav)) as w:
+        assert (w.getframerate(), w.getnchannels()) == (16000, 1)
+
+
+def test_groq_drops_invented_segments():
+    body = groq_body((" दो दूध", -0.1, 0.0), (" धन्यवाद।", -0.2, 0.1), (" प्रशान", -1.2, 0.1))
+    stt = GroqWhisperSTT("k", client=fake_groq({}, [(200, body)]))
+    assert run(stt.transcribe(np.zeros(8000, dtype=np.float32)))[0] == "दो दूध"
+
+
+def test_groq_rate_limit_falls_back_to_turbo():
+    seen = {}
+    stt = GroqWhisperSTT("k", client=fake_groq(seen, [(429, {"error": {"message": "slow"}}),
+                                                     (200, groq_body((" कैश दिया", -0.2, 0.0)))]))
+    assert run(stt.transcribe(np.zeros(8000, dtype=np.float32)))[0] == "कैश दिया"
+    assert [form_fields(r)[0]["model"] for r in seen["requests"]] == \
+        ["whisper-large-v3", "whisper-large-v3-turbo"]
+
+
+def test_groq_both_models_limited_raises_429():
+    stt = GroqWhisperSTT("k", client=fake_groq({}, [(429, {"error": {"message": "slow"}})]))
+    with pytest.raises(STTError) as err:
+        run(stt.transcribe(np.zeros(8000, dtype=np.float32)))
+    assert err.value.status == 429
+
+
+def test_provider_choice(monkeypatch):
+    for k in ("SARVAM_API_KEY", "GROQ_API_KEY", "LLM_API_KEY", "STT_PROVIDER", "LLM_BASE_URL"):
+        monkeypatch.delenv(k, raising=False)
+    assert stt_provider(Settings.from_env()) is None
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    assert stt_provider(Settings.from_env()) == "groq"
+    monkeypatch.setenv("SARVAM_API_KEY", "s")
+    assert stt_provider(Settings.from_env()) == "sarvam"          # auto prefers Sarvam
+    monkeypatch.setenv("STT_PROVIDER", "groq")
+    assert stt_provider(Settings.from_env()) == "groq"
+    monkeypatch.delenv("GROQ_API_KEY")
+    monkeypatch.setenv("LLM_API_KEY", "llm")                       # Groq LLM key is reused
+    assert Settings.from_env().groq_api_key == "llm"

@@ -1,4 +1,4 @@
-"""Tokenising and lexicons for romanised Tamil, Hindi and English counter speech.
+"""Tokenising and lexicons for romanised Hindi and English counter speech.
 
 Everything here is plain data plus small helpers, so it is easy to extend when
 real shop recordings show new words. All matching is done on lower-case tokens.
@@ -8,22 +8,6 @@ from typing import Dict, List, Optional, Set
 
 # --------------------------------------------------------------------------- numbers
 NUMBER_WORDS: Dict[str, float] = {
-    # Tamil (romanised)
-    "oru": 1, "onnu": 1, "onru": 1, "ondru": 1, "onu": 1,
-    "rendu": 2, "randu": 2, "irandu": 2, "rendhu": 2,
-    "moonu": 3, "munu": 3, "moonru": 3, "moondru": 3,
-    "naalu": 4, "nalu": 4, "naangu": 4, "nangu": 4,
-    "anju": 5, "anchu": 5, "ainthu": 5, "aindhu": 5,
-    "aaru": 6,
-    "ezhu": 7, "yezhu": 7,
-    "ettu": 8, "yettu": 8,
-    "onbadhu": 9, "ombodhu": 9, "onbathu": 9, "ombadhu": 9,
-    "pathu": 10, "paththu": 10, "padhu": 10,
-    "irubadhu": 20, "iruvadhu": 20, "irupathu": 20, "iruvathu": 20,
-    "muppadhu": 30, "muppathu": 30,
-    "narpadhu": 40, "narpathu": 40,
-    "aimbadhu": 50, "ambadhu": 50, "aimbathu": 50, "ambathu": 50,
-    "nooru": 100, "nuru": 100, "irunooru": 200,
     # Hindi (romanised)
     "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4,
     "paanch": 5, "panch": 5, "chhe": 6, "chhah": 6, "cheh": 6,
@@ -38,9 +22,6 @@ NUMBER_WORDS: Dict[str, float] = {
 }
 
 FRACTION_WORDS: Dict[str, float] = {
-    # Tamil
-    "kaal": 0.25, "arai": 0.5, "mukkaal": 0.75, "mukal": 0.75,
-    "onnarai": 1.5, "onrarai": 1.5, "rendarai": 2.5,
     # Hindi
     "paav": 0.25, "pav": 0.25, "pao": 0.25,
     "aadha": 0.5, "adha": 0.5, "aadhi": 0.5, "adhi": 0.5, "aadhe": 0.5,
@@ -67,76 +48,82 @@ for _unit, _words in {
              "dabba", "dabbi", "box", "pouch", "bottle", "bottles"],
     "dozen": ["dozen", "darjan", "darzan", "dazan"],
     "pcs": ["piece", "pieces", "pcs", "pc"],
-    "bunch": ["bunch", "kattu", "katti", "gaddi"],
+    "bunch": ["bunch", "gaddi"],
 }.items():
     for _w in _words:
         UNIT_WORDS[_w] = _unit
 
-RUPEE_WORDS = {"rupaye", "rupaiye", "rupay", "rupee", "rupees", "rs", "rupai", "rupaikku",
-               "rupaiku", "rupaykku", "ruva", "ruvaikku", "ruvai", "ruvaiku", "₹", "inr", "bucks"}
-LINK_WORDS = {"ka", "ki", "ke", "ku", "kku", "of", "worth", "waala", "wala"}
+RUPEE_WORDS = {"rupaye", "rupaiye", "rupay", "rupee", "rupees", "rs", "rupai", "₹", "inr",
+               "bucks"}
+LINK_WORDS = {"ka", "ki", "ke", "of", "worth", "waala", "wala"}
 
 # --------------------------------------------------------------------------- intents
-INCREMENT_WORDS = {"aur", "innoru", "innum", "another", "more", "extra", "plus"}
-CORRECTION_WORDS = {"illa", "ille", "illai", "illey", "nahi", "nahin", "nai", "no", "nope",
-                    "wait", "sorry", "actually", "matlab", "alla"}
-REMOVE_WORDS = {"venaam", "vendam", "venda", "vendaam", "vendaa", "cancel", "remove",
-                "hatao", "hata", "skip", "minus"}
+INCREMENT_WORDS = {"aur", "another", "more", "extra", "plus"}
+CORRECTION_WORDS = {"nahi", "nahin", "nai", "no", "nope", "wait", "sorry", "actually", "matlab"}
+REMOVE_WORDS = {"cancel", "remove", "hatao", "hata", "hatado", "hataiye", "hatana", "skip",
+                "minus", "nikalo", "nikaalo", "nikal", "nikaal", "nikaliye", "nikaaliye",
+                "nikalna", "nikaalna", "chhodo", "chodo", "chhod", "chhodiye", "delete"}
 REMOVE_BIGRAMS = {("nahi", "chahiye"), ("nahin", "chahiye"), ("nai", "chahiye"),
                   ("mat", "do"), ("rehne", "do"), ("dont", "want"), ("no", "need"),
-                  ("take", "out"), ("vendaam", "pa")}
-DONE_WORDS = {"podhum", "pothum", "bas", "enough"}
+                  ("take", "out"), ("wapas", "lo"), ("wapas", "le"), ("wapas", "kar"),
+                  ("vapas", "lo"), ("vapas", "le")}
+# "sirf bread rakho" / "keep only bread": the cart keeps only these items.
+ONLY_WORDS = {"sirf", "only", "keval", "kewal"}   # not "bas": "bas, Maggi" = that's all + Maggi
+DONE_WORDS = {"bas", "enough"}
 DONE_BIGRAMS = {("that", "all"), ("thats", "all"), ("itna", "hi")}
 
 CREDIT_NOUNS = {"khaate", "khate", "khata", "khaata", "khatey", "khaatey", "khaatha",
-                "khatha", "kanakkula", "kanakkule", "kanakku", "kanakkil", "kanaku",
-                "kanakula", "account", "naam"}
+                "khatha", "account", "naam"}
 CREDIT_ONLY = {"udhaar", "udhar", "udhari", "udhaari", "credit"}
 WRITE_VERBS = {"likh", "likho", "likhdo", "likhna", "likhiye", "likhe", "likha",
-               "ezhudhu", "ezhuthu", "ezhudhunga", "ezhuthunga", "ezhudhidunga",
-               "ezhudhitten", "yezhudhu", "ezhudhikonga", "podu", "podunga", "pottudu",
                "put", "add", "write", "daal", "daalo", "daldo", "note", "chadha", "chadhao",
                "charge"}
-CASH_WORDS = {"cash", "kaash", "nagad", "naqad", "nakad", "kaasu", "kash"}
+CASH_WORDS = {"cash", "kaash", "nagad", "naqad", "nakad", "kash"}
 UPI_WORDS = {"upi", "gpay", "googlepay", "phonepe", "phonepay", "paytm", "scan", "scanned", "qr"}
 UPI_BIGRAMS = {("g", "pay"), ("google", "pay"), ("phone", "pe"), ("phone", "pay")}
-PAID_WORDS = {"mila", "mil", "gaya", "aaya", "aa", "diya", "diye", "kuduthaanga",
-              "kuduthanga", "kuduthaachu", "kuduthachu", "vandhuchu", "vanduchu",
-              "vandhudichu", "vandhachu", "vandhuduchu", "received", "paid", "got", "done",
-              "ho", "sent", "anuppitten", "panniten", "pannitaanga"}
+PAID_WORDS = {"mila", "mil", "gaya", "aaya", "aa", "diya", "diye", "received", "paid", "got",
+              "done", "ho", "sent"}
 
-TODAY_WORDS = {"aaj", "today", "inniku", "innaiku", "indru", "inikki", "innikku", "inaikku",
-               "inniki"}
-TOTAL_WORDS = {"total", "hisaab", "hisab", "motham", "mottham", "sales"}
-BALANCE_WORDS = {"baaki", "baki", "bakki", "baakki", "balance", "owe", "owes", "due", "dues",
-                 "pending", "udhaar", "udhar"}
-ASK_WORDS = {"kitna", "kitne", "kitni", "evlo", "evvalavu", "evalo", "yevlo", "how", "much",
-             "enna", "what"}
+TODAY_WORDS = {"aaj", "today"}
+TOTAL_WORDS = {"total", "hisaab", "hisab", "sales"}
+BALANCE_WORDS = {"baaki", "baki", "balance", "owe", "owes", "due", "dues", "pending",
+                 "udhaar", "udhar"}
+ASK_WORDS = {"kitna", "kitne", "kitni", "how", "much", "what"}
+# "Aapke paas kadi patta hai?", "Maggi milega?", "rice hoga?", "do you have curry leaves?"
+HAVE_WORDS = {"paas", "pass", "paa"}
+BE_WORDS = {"hai", "hain", "he", "hoga", "hogi", "honge", "ho", "rakhte", "rakhti"}
+GET_WORDS = {"milega", "milegi", "milenge", "milta", "milti", "milte", "mil", "milenga"}
+STOCK_WORDS = {"available", "stock", "availability"}
+# Words that turn a mention into an order ("mujhe kadi patta chahiye", "ek de do").
+# Not "dal"/"daal" ("daal do" = put it in): dal is also an item.
+# After these, "dijiye"/"do" asks for information, not goods ("bata dijiye" = tell me).
+TELL_WORDS = {"bata", "batao", "bataiye", "batana", "bol", "bolo", "boliye", "dikha", "dikhao",
+              "dikhaiye", "check", "confirm", "puch", "poochh"}
+ORDER_WORDS = {"chahiye", "chaiye", "chahie", "chahiya", "dena", "dedo", "dede", "de",
+               "dijiye", "dijie", "dijiyega", "lena", "lunga", "lungi", "daalo", "dalo", "likh", "likho", "add", "pack", "want", "need", "give"}
 
 COLOR_WORDS = {
-    "blue": "blue", "neela": "blue", "neeli": "blue", "neelam": "blue", "nila": "blue",
-    "green": "green", "hara": "green", "hari": "green", "pachai": "green", "pacha": "green",
+    "blue": "blue", "neela": "blue", "neeli": "blue",
+    "green": "green", "hara": "green", "hari": "green",
     "orange": "orange", "narangi": "orange", "kesari": "orange",
     "purple": "purple", "jamuni": "purple", "baingani": "purple",
 }
 CART_WORDS = {"cart", "card", "kart", "bill"}
-NEW_WORDS = {"new", "naya", "nayi", "puthu", "pudhu", "pudhusa", "puthusa"}
+NEW_WORDS = {"new", "naya", "nayi"}
 
-HONORIFICS = {"anna", "annan", "akka", "amma", "appa", "thambi", "thangachi", "paati",
-              "thatha", "sir", "madam", "maam", "aunty", "uncle", "bhaiya", "bhai",
-              "bhaisaab", "didi", "behen", "ji", "saab", "sahab", "dada"}
+HONORIFICS = {"sir", "madam", "maam", "aunty", "uncle", "bhaiya", "bhaiyya", "bhai",
+              "bhaisaab", "didi", "behen", "bhabhi", "chacha", "chachi", "ji", "saab", "sahab",
+              "dada"}
 FILLERS = {
-    "haan", "han", "ha", "haa", "hmm", "um", "uh", "ok", "okay", "sari", "seri", "sariya",
-    "aama", "amam", "accha", "acha", "achha", "theek", "thik", "hai", "hain", "ho", "hua",
-    "hoga", "tha", "thi", "please", "pls", "kudunga", "kodunga", "kudu", "kodu", "thaanga",
-    "thanga", "venum", "vennum", "dena", "dedo", "de", "chahiye", "chaiye", "mujhe", "hume",
-    "humko", "mera", "meri", "mere", "enakku", "enaku", "naan", "nee", "neenga", "unga",
-    "inga", "anga", "idhu", "adhu", "ye", "yeh", "wo", "woh", "this", "that", "the", "a", "an",
-    "and", "give", "me", "i", "want", "need", "get", "some", "also", "with", "for", "to", "in",
-    "on", "it", "is", "was", "my", "your", "ko", "se", "mein", "la", "le", "ah", "pa", "ma",
-    "da", "di", "va", "vaa", "po", "aachu", "irukku", "iruku", "illaya", "kya", "kaisa",
-    "kaise", "aap", "tum", "hum", "mai", "main", "bolo", "sollunga", "sollu", "does", "did",
-    "has", "have", "will", "can", "batao", "bataiye", "raha", "rahi", "hoon", "hu",
+    "haan", "han", "ha", "haa", "hmm", "um", "uh", "ok", "okay", "accha", "acha", "achha",
+    "theek", "thik", "hai", "hain", "ho", "hua", "hoga", "tha", "thi", "please", "pls",
+    "dena", "dedo", "de", "chahiye", "chaiye", "mujhe", "hume", "humko", "mera", "meri",
+    "mere", "ye", "yeh", "wo", "woh", "this", "that", "the", "a", "an", "and", "give", "me",
+    "i", "want", "need", "get", "some", "also", "with", "for", "to", "in", "on", "it", "is",
+    "was", "my", "your", "ko", "se", "mein", "le", "di", "kya", "kaisa", "kaise", "aap",
+    "tum", "hum", "mai", "main", "bolo", "does", "did", "has", "have", "will", "can",
+    "batao", "bataiye", "raha", "rahi", "hoon", "hu", "bhi", "toh", "wagairah", "wagaira",
+    "vagaira", "vagairah",
 }
 
 NON_ITEM_WORDS: Set[str] = (
@@ -151,7 +138,7 @@ NON_NAME_WORDS: Set[str] = NON_ITEM_WORDS | {"g", "pay", "google", "phone", "pe"
                                             "dont", "all", "thats", "itna", "hi", "mat"}
 
 # --------------------------------------------------------------------------- tokenising
-_SCRIPT = "a-zऀ-ॿ஀-௿"
+_SCRIPT = "a-zऀ-ॿ"
 _TOKEN_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?|[" + _SCRIPT + r"0-9]+|₹")
 
 
@@ -160,6 +147,7 @@ def tokenize(text: str) -> List[str]:
     t = text.lower().replace("’", "'")
     t = re.sub(r"'s\b", "", t)          # ravi's -> ravi
     t = t.replace("'", "")              # don't -> dont
+    t = re.sub(r"₹\s*(\d+(?:\.\d+)?)", r"\1 rupaye", t)   # ₹20 ka -> 20 rupaye ka
     t = re.sub(r"(\d)([" + _SCRIPT + r"])", r"\1 \2", t)   # 500ml -> 500 ml
     t = re.sub(r"([" + _SCRIPT + r"])(\d)", r"\1 \2", t)   # rs20 -> rs 20
     return _TOKEN_RE.findall(t)
