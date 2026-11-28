@@ -1,0 +1,23 @@
+:root {
+  --bg: #f7f4ee;
+  --card: #fdfbf7;
+  --raised: #efe9df;
+  --ink: #1f1b16;
+  --sec: #5e554a;
+  --mut: #7b7266;
+  --hair: rgba(31, 27, 22, 0.1);
+  --acc: #2747c7;
+  --ok: #15803d;
+  --amber: #9a5b00;
+  --amberbg: #fbf3e3;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 var(--font-sans), var(--font-ta), var(--font-hi), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
