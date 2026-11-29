@@ -2,7 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import type { Item } from "./catalog";
 
 export type LineStatus = "heard" | "ok" | "unsure" | "new";
-export type Lang = "Tamil" | "Hindi" | "English";
+export type Lang = "Hindi" | "English";
 export type CloseMethod = "upi" | "cash" | "khata" | "cancel";
 
 export interface Line {

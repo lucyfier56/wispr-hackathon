@@ -6,6 +6,7 @@ import * as D from "@/lib/domain";
 import { billTitle, billTotal, clock, money, qtyText, type ItemMap } from "@/lib/format";
 import { setUI, useUI } from "@/lib/ui";
 import { DemoPanel } from "./DemoPanel";
+import { VoiceSheet } from "./VoiceSheet";
 
 interface Opt {
   l: string;
@@ -68,6 +69,7 @@ export function SheetView({ framed }: { framed: boolean }) {
     [sheet],
   );
 
+  if (sheet.kind === "voice") return <VoiceSheet />;
   if (sheet.kind === "demo")
     return (
       <>
@@ -234,7 +236,7 @@ export function SheetView({ framed }: { framed: boolean }) {
             .filter((a) => a < c.owe)
             .map((a) => ({ l: money(a), f: () => D.recordRepayment({ name: c.n, amount: a, method: "cash" }) }))
             .concat([{ l: `All of it, ${money(c.owe)}`, f: () => D.recordRepayment({ name: c.n, amount: c.owe, method: "cash" }) }])}
-          hint={`Saying it works too: “${c.n} nooru kuduthaanga”`}
+          hint={`Saying it works too: “${c.n} ne sau diye”`}
         />
       );
     }

@@ -295,9 +295,7 @@ export async function teachItem(args: {
     id,
     name_en: name,
     short: name,
-    name_ta: name,
     name_hi: name,
-    say_ta: name,
     say_hi: name,
     price: args.price,
     sold_by: args.sold_by ?? "unit",
@@ -373,11 +371,11 @@ export async function askAboutLoose(L: LooseItem) {
   setUI({ sheet: { kind: "whose", looseId: L.id } });
   const nm = L.itemId ? items[L.itemId] : null;
   const lang = (await import("./voice")).usePrefs.getState().replyLang;
-  const itemSay = nm ? (lang === "Tamil" ? nm.say_ta : lang === "Hindi" ? nm.say_hi : nm.short) : L.heard ?? "Item";
+  const itemSay = nm ? (lang === "Hindi" ? nm.say_hi : nm.short) : L.heard ?? "Item";
   const opts = bills.map((b) => {
     const first = live(b)[0];
     const it = first?.itemId ? items[first.itemId] : null;
-    return it ? (lang === "Tamil" ? it.say_ta : lang === "Hindi" ? it.say_hi : it.short) : first?.heard ?? "";
+    return it ? (lang === "Hindi" ? it.say_hi : it.short) : first?.heard ?? "";
   });
   const line = T.loose(itemSay[0].toUpperCase() + itemSay.slice(1), opts.filter(Boolean));
   setUI({ caption: { who: "Galla", text: line, gist: "" } });
@@ -394,7 +392,7 @@ async function khataNames(): Promise<Record<string, number>> {
   return m;
 }
 
-/** Find an existing khata by spoken name ("Ravi anna", "ravi", "Ravi Anna"). */
+/** Find an existing khata by spoken name ("Ravi bhaiya", "ravi", "Ravi Bhaiya"). */
 export async function findKhata(name: string): Promise<string | null> {
   const names = Object.keys(await khataNames());
   const n = name.trim().toLowerCase();
@@ -628,6 +626,26 @@ export async function answerBalance(args: { name: string }): Promise<Result> {
   return { ok: true, gist: line };
 }
 
+export async function answerItem(args: { item_id?: string; heard: string; ask: "price" | "stock" }): Promise<Result> {
+  const items = await itemMap();
+  const it = args.item_id ? items[args.item_id] : undefined;
+  const { usePrefs } = await import("./voice");
+  const lang = usePrefs.getState().replyLang;
+  const say = it ? (lang === "Hindi" ? it.say_hi : it.short) : titleCase(args.heard);
+  let line: string;
+  if (!it) {
+    line = T.noStock(say);
+    setUI({ answer: { k: "Not in the shop's items", big: titleCase(args.heard), s: "Say its price to add it, e.g. “paneer, sau rupaye”" } });
+  } else {
+    const unit = it.sold_by === "weight" ? "kilo" : it.sold_by === "amount" ? it.unit : it.unit === "pcs" ? "piece" : it.unit;
+    const price = `${money(it.price)} ${lang === "Hindi" ? (unit === "kilo" ? "kilo" : "") : `a ${unit}`}`.trim();
+    line = args.ask === "price" ? T.price(say[0].toUpperCase() + say.slice(1), price) : T.stock(say);
+    setUI({ answer: { k: args.ask === "price" ? "Price" : "In the shop", big: `${it.short} ${money(it.price)}`, s: `per ${unit}` } });
+  }
+  speak(line);
+  return { ok: true, gist: line };
+}
+
 // ---------------------------------------------------------------------------
 // The state the agent sees each turn
 
@@ -642,6 +660,12 @@ export async function snapshot(): Promise<string> {
   const lastClosed = undoBillId ? await db.bills.get(undoBillId) : undefined;
   const out: string[] = [];
   out.push(`Time now: ${new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`);
+  const enrolled = ((await db.settings.get("voice:shopIds"))?.value as string[] | undefined)?.length;
+  out.push(
+    enrolled
+      ? "Speaker labels: the shopkeeper's voice is enrolled, so \"shopkeeper\" is reliable."
+      : "Speaker labels: the shopkeeper's voice is NOT enrolled. Lines from the live mic are labelled voice_N (or unlabelled); work out from the words whether a voice is the shopkeeper or a customer.",
+  );
   out.push("");
   out.push("OPEN BILLS (oldest first):");
   if (!open.length) out.push("(none)");

@@ -1,7 +1,8 @@
 import { create } from "zustand";
 
 export type Screen = "counter" | "today" | "khata" | "settings";
-export type MicState = "on" | "blocked" | "offline" | "nokey" | "demo";
+export type MicState = "on" | "paused" | "blocked" | "offline" | "nokey" | "demo";
+export type SpeakerState = "live" | "connecting" | "off";
 
 export type Sheet =
   | { kind: "whose"; looseId: string }
@@ -11,7 +12,8 @@ export type Sheet =
   | { kind: "bill"; billId: string }
   | { kind: "billKhata"; billId: string }
   | { kind: "repay"; name: string }
-  | { kind: "demo" };
+  | { kind: "demo" }
+  | { kind: "voice" };
 
 export interface Caption {
   who: string;
@@ -36,6 +38,9 @@ interface UIState {
   answer: Answer | null;
   undoBillId: string | null;
   mic: MicState;
+  micError: string | null;
+  speakers: SpeakerState;
+  level: number;
   offlineSince: number | null;
   busy: boolean;
   agentError: string | null;
@@ -50,7 +55,10 @@ export const useUI = create<UIState>((set) => ({
   caption: null,
   answer: null,
   undoBillId: null,
-  mic: "on",
+  mic: "paused",
+  micError: null,
+  speakers: "off",
+  level: 0,
   offlineSince: null,
   busy: false,
   agentError: null,

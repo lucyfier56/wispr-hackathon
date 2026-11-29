@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { markOnboarded, seedBill, seedKhataOnly, seedSampleDay, wipe } from "@/lib/seed";
 import { setUI, ui } from "@/lib/ui";
 import { inject, type CounterEvent } from "@/agent/runtime";
+import { isListening, startListening as startLive } from "@/listen/listener";
 import type { Lang } from "@/lib/db";
 
 export type Ctx = Record<string, string>;
@@ -52,14 +53,14 @@ const seeds = {
   },
   c1: async (ctx: Ctx) => {
     await base();
-    ctx.c1 = await seedBill("customer_1", "“Anna, rendu paal packet, oru Maggi”", "Tamil", [
+    ctx.c1 = await seedBill("customer_1", "“Bhaiya, do doodh packet, ek Maggi”", "Hindi", [
       { item: "milk_500ml", qty: 2 },
       { item: "maggi", qty: 1 },
     ]);
   },
   rush: async (ctx: Ctx) => {
     await base();
-    ctx.c1 = await seedBill("customer_1", "“Anna, rendu paal packet, oru Maggi”", "Tamil", [
+    ctx.c1 = await seedBill("customer_1", "“Bhaiya, do doodh packet, ek Maggi”", "Hindi", [
       { item: "milk_500ml", qty: 3, status: "ok" },
       { item: "maggi", qty: 1, status: "ok" },
     ], 3);
@@ -67,20 +68,20 @@ const seeds = {
       { item: "sugar", qty: 0.5 },
       { item: "coriander", qty: 2, amount: 20 },
     ], 2);
-    ctx.c3 = await seedBill("customer_3", "“Akka, aaru muttai, oru thayir”", "Tamil", [
+    ctx.c3 = await seedBill("customer_3", "“Didi, chhe ande, ek dahi”", "Hindi", [
       { item: "eggs", qty: 6 },
       { item: "curd_500g", qty: 1 },
     ], 1);
   },
   same: async (ctx: Ctx) => {
     await base();
-    ctx.c1 = await seedBill("customer_1", "“Moonu Maggi kudunga”", "Tamil", [{ item: "maggi", qty: 3, status: "ok" }], 2);
+    ctx.c1 = await seedBill("customer_1", "“Teen Maggi dena”", "Hindi", [{ item: "maggi", qty: 3, status: "ok" }], 2);
     ctx.c2 = await seedBill("customer_2", "“Bhaiya, chhe ande”", "Hindi", [{ item: "eggs", qty: 6, status: "ok" }], 1);
   },
   old: async (ctx: Ctx) => {
     await base();
-    ctx.c1 = await seedBill("customer_1", "“Anna, rendu paal packet”", "Tamil", [{ item: "milk_500ml", qty: 2 }], 12);
-    ctx.c3 = await seedBill("customer_3", "“Akka, aaru muttai, oru thayir”", "Tamil", [
+    ctx.c1 = await seedBill("customer_1", "“Bhaiya, do doodh packet”", "Hindi", [{ item: "milk_500ml", qty: 2 }], 12);
+    ctx.c3 = await seedBill("customer_3", "“Didi, chhe ande, ek dahi”", "Hindi", [
       { item: "eggs", qty: 6 },
       { item: "curd_500g", qty: 1 },
     ]);
@@ -109,13 +110,13 @@ async function repayFromCheck(name: string) {
 }
 
 export const SAMPLE_RUSH: CounterEvent[] = [
-  say("customer_1", "Tamil", "Anna, rendu paal packet, oru Maggi"),
+  say("customer_1", "Hindi", "Bhaiya, do doodh packet, ek Maggi"),
   say("customer_2", "Hindi", "Bhaiya, aadha kilo cheeni, bees rupaye ka dhaniya"),
   say("shopkeeper", "Hindi", "Haan, do doodh, ek Maggi"),
-  say("customer_1", "Tamil", "Illa, moonu paal"),
+  say("customer_1", "Hindi", "Nahi, teen doodh"),
   pay(98),
-  say("customer_3", "Tamil", "Akka, aaru muttai, oru thayir"),
-  say("shopkeeper", "Hindi", "Cheeni wale ka Ravi anna ke khaate mein likh do"),
+  say("customer_3", "Hindi", "Didi, chhe ande, ek dahi"),
+  say("shopkeeper", "Hindi", "Cheeni wale ka Ravi bhaiya ke khaate mein likh do"),
 ];
 
 export const FLOWS: Flow[] = [
@@ -123,7 +124,7 @@ export const FLOWS: Flow[] = [
     id: "first", st: 0, n: "First launch", goal: "From opening the link to the first bill, in two taps", seed: seeds.onboard,
     steps: [
       { w: "On the phone", x: "Tap Start listening, then Allow", n: "The browser asks for the microphone once. No account, no setup, no language picker", tap: () => startListening() },
-      S("customer_1", "Tamil", "Anna, rendu paal packet, oru Maggi", "First value: a bill nobody typed. Steps to value: 2"),
+      S("customer_1", "Hindi", "Bhaiya, do doodh packet, ek Maggi", "First value: a bill nobody typed. Steps to value: 2"),
     ],
   },
   {
@@ -133,40 +134,40 @@ export const FLOWS: Flow[] = [
   {
     id: "one", st: 1, n: "One customer, paid by UPI", goal: "The happy path: order, repeat-back, payment", seed: seeds.quiet,
     steps: [
-      S("customer_1", "Tamil", "Anna, rendu paal packet, oru Maggi", "A new bill, titled “Milk, Maggi”, with her first words above it"),
-      S("shopkeeper", "Tamil", "Haan, rendu paal, oru Maggi", "The repeat-back ticks the lines instead of adding them twice"),
+      S("customer_1", "Hindi", "Bhaiya, do doodh packet, ek Maggi", "A new bill, titled “Milk, Maggi”, with her first words above it"),
+      S("shopkeeper", "Hindi", "Haan, do doodh, ek Maggi", "The repeat-back ticks the lines instead of adding them twice"),
       { w: "Payment", x: "₹70 arrives on UPI", ev: pay(70), n: "Matches exactly, closes quietly with a soft sound and the spoken reply. Undo stays on the row" },
     ],
   },
   {
     id: "rush", st: 1, n: "Three customers at once", goal: "Told apart by what they asked for, how they spoke and when", seed: seeds.quiet,
     steps: [
-      S("customer_1", "Tamil", "Anna, rendu paal packet, oru Maggi"),
+      S("customer_1", "Hindi", "Bhaiya, do doodh packet, ek Maggi"),
       S("customer_2", "Hindi", "Bhaiya, aadha kilo cheeni, bees rupaye ka dhaniya", "A rupee order becomes a line priced at what was asked"),
       S("shopkeeper", "Hindi", "Haan, do doodh, ek Maggi", "The repeat-back finds its bill by its items and opens it"),
-      S("customer_3", "Tamil", "Akka, aaru muttai, oru thayir", "The others fold into rows that still say how they'll close. Tap a row to open it"),
+      S("customer_3", "Hindi", "Didi, chhe ande, ek dahi", "The others fold into rows that still say how they'll close. Tap a row to open it"),
     ],
   },
   {
     id: "change", st: 1, n: "Change or remove an item", goal: "Corrections show what changed", seed: seeds.c1,
     steps: [
-      S("customer_1", "Tamil", "Illa, moonu paal", "“was 2” stays beside the new quantity, so the change is visible"),
-      S("customer_1", "Tamil", "Maggi venaam", "Removed lines stay crossed out until the bill closes, and drop out of the total"),
+      S("customer_1", "Hindi", "Nahi, teen doodh", "“was 2” stays beside the new quantity, so the change is visible"),
+      S("customer_1", "Hindi", "Maggi nahi chahiye", "Removed lines stay crossed out until the bill closes, and drop out of the total"),
     ],
   },
   {
     id: "unsure", st: 1, n: "Galla isn't sure of an item", goal: "Unsure and unknown items never get billed silently", seed: seeds.quiet,
     steps: [
-      S("customer_1", "Tamil", "Anna, oru Mangi kudunga", "Amber line: probably Maggi. No interruption"),
-      S("shopkeeper", "Tamil", "Haan, oru Maggi", "The shopkeeper's repeat-back settles it"),
-      S("customer_1", "Tamil", "Rendu packet xylo", "Not in the items list: no price, and the bill can't close on UPI yet"),
-      S("shopkeeper", "Tamil", "Xylo, mupadhu rupa", "Saying a price teaches the item for next time"),
+      S("customer_1", "Hindi", "Bhaiya, ek Mangi dena", "Amber line: probably Maggi. No interruption"),
+      S("shopkeeper", "Hindi", "Haan, ek Maggi", "The shopkeeper's repeat-back settles it"),
+      S("customer_1", "Hindi", "Do packet Xylo", "Not in the items list: no price, and the bill can't close on UPI yet"),
+      S("shopkeeper", "Hindi", "Xylo, tees rupaye", "Saying a price teaches the item for next time"),
     ],
   },
   {
     id: "whose", st: 1, n: "Nobody claimed an item", goal: "Questions name items, and most are never asked", seed: seeds.rush,
     steps: [
-      S("unknown", "Tamil", "Oru bread packet", "A loose line, no interruption. A repeat-back may settle it"),
+      S("unknown", "Hindi", "Ek bread packet", "A loose line, no interruption. A repeat-back may settle it"),
       { w: "Time", x: "20 seconds pass", n: "Only now does Galla ask, aloud and on screen, naming bills by their items", tap: async () => {
         const all = await db.loose.toArray();
         for (const L of all) await db.loose.update(L.id, { at: L.at - 20000 });
@@ -178,33 +179,33 @@ export const FLOWS: Flow[] = [
     id: "noise", st: 1, n: "TV and chit-chat", goal: "Talk that isn't an order changes nothing", seed: seeds.rush,
     steps: [
       S("background", "English", "Breaking news, India won the match", "The caption shows it was heard and ignored, so the shopkeeper trusts the silence"),
-      S("customer_1", "Tamil", "Mazhai varudhu pola", "Chit-chat about the rain, ignored"),
+      S("customer_1", "Hindi", "Lagta hai baarish aane wali hai", "Chit-chat about the rain, ignored"),
     ],
   },
   {
     id: "cash", st: 2, n: "Paid in cash, with change", goal: "Galla does the change sum", seed: seeds.rush,
-    steps: [S("shopkeeper", "Tamil", "Cash, nooru rupa kuduthaanga", "The open bill closes and the change is the biggest thing on screen")],
+    steps: [S("shopkeeper", "Hindi", "Cash, sau ka note diya", "The open bill closes and the change is the biggest thing on screen")],
   },
   {
     id: "khata", st: 2, n: "Put it on khata", goal: "Credit is written the moment it's said", seed: seeds.rush,
     steps: [
-      S("shopkeeper", "Hindi", "Cheeni wale ka Ravi anna ke khaate mein likh do", "Named by its items, so the right bill closes. The row says the new balance"),
-      S("shopkeeper", "Tamil", "Selvi akka kanakkula ezhudhu", "A new name makes a new khata, no form. Undo if it was misheard"),
+      S("shopkeeper", "Hindi", "Cheeni wale ka Ravi bhaiya ke khaate mein likh do", "Named by its items, so the right bill closes. The row says the new balance"),
+      S("shopkeeper", "Hindi", "Sunita didi ke khaate mein likh do", "A new name makes a new khata, no form. Undo if it was misheard"),
     ],
   },
   {
     id: "two", st: 2, n: "UPI fits two bills", goal: "Never guesses", seed: seeds.same,
     steps: [
       { w: "Payment", x: "₹42 arrives on UPI", ev: pay(42), n: "Two bills total ₹42, so Galla asks instead of guessing" },
-      S("shopkeeper", "Tamil", "Muttai bill", "Closed by voice; the other bill stays open"),
+      S("shopkeeper", "Hindi", "Ande wala", "Closed by voice; the other bill stays open"),
     ],
   },
   {
     id: "none", st: 2, n: "UPI matches no bill", goal: "Unknown money waits, it doesn't interrupt", seed: seeds.c1,
     steps: [
       { w: "Payment", x: "₹500 arrives on UPI", ev: pay(500), n: "Spoken once, then a quiet amber row. The rush continues" },
-      { w: "On the phone", x: "Tap the ₹500 row", n: "The likely answer comes first: Ravi anna owes enough to have paid this back", tap: checkRow },
-      { w: "On the phone", x: "Tap Ravi anna paid back khata", n: "Recorded as a repayment, with the new balance", tap: () => repayFromCheck("Ravi anna") },
+      { w: "On the phone", x: "Tap the ₹500 row", n: "The likely answer comes first: Ravi bhaiya owes enough to have paid this back", tap: checkRow },
+      { w: "On the phone", x: "Tap Ravi bhaiya paid back khata", n: "Recorded as a repayment, with the new balance", tap: () => repayFromCheck("Ravi bhaiya") },
     ],
   },
   {
@@ -236,28 +237,28 @@ export const FLOWS: Flow[] = [
   },
   {
     id: "left", st: 3, n: "Customer walked away", goal: "Old bills fade, and clear in one line", seed: seeds.old,
-    steps: [S("shopkeeper", "Tamil", "Paal bill cancel pannunga", "Cleared, kept in Done with Undo. Never deleted silently")],
+    steps: [S("shopkeeper", "Hindi", "Doodh wala bill cancel karo", "Cleared, kept in Done with Undo. Never deleted silently")],
   },
   {
     id: "ask", st: 4, n: "Ask Galla", goal: "Answers aloud and on screen, then gets out of the way", seed: seeds.quiet,
     steps: [
       S("shopkeeper", "Hindi", "Aaj ka total?", "The card replaces the day summary until the next sale"),
-      S("shopkeeper", "Tamil", "Ravi anna evlo baaki?"),
+      S("shopkeeper", "Hindi", "Ravi bhaiya ka kitna baaki hai?"),
     ],
   },
   {
     id: "repay", st: 4, n: "Khata repayment", goal: "Money back on khata is one spoken line", seed: seeds.quiet,
     steps: [
-      S("shopkeeper", "Tamil", "Meena akka nooru kuduthaanga"),
+      S("shopkeeper", "Hindi", "Meena didi ne sau diye"),
       { w: "On the phone", x: "Tap Khata", n: "Customers sorted by what they owe", tap: () => setUI({ screen: "khata", khataSel: null, answer: null }) },
-      { w: "On the phone", x: "Tap Meena akka", n: "Every entry, newest first, with the repayment on top", tap: () => setUI({ screen: "khata", khataSel: "Meena akka" }) },
+      { w: "On the phone", x: "Tap Meena didi", n: "Every entry, newest first, with the repayment on top", tap: () => setUI({ screen: "khata", khataSel: "Meena didi" }) },
     ],
   },
   {
     id: "close", st: 5, n: "Close the day", goal: "Does it all add up?", seed: seeds.night,
     steps: [
       { w: "On the phone", x: "Tap the ₹500 to check", n: "The same sheet as during the day", tap: checkRow },
-      { w: "On the phone", x: "Tap Ravi anna paid back khata", n: "Nothing left to check", tap: async () => { await repayFromCheck("Ravi anna"); setUI({ screen: "today", answer: null }); } },
+      { w: "On the phone", x: "Tap Ravi bhaiya paid back khata", n: "Nothing left to check", tap: async () => { await repayFromCheck("Ravi bhaiya"); setUI({ screen: "today", answer: null }); } },
     ],
   },
   {
@@ -286,21 +287,15 @@ export const FLOWS: Flow[] = [
 // ---------- shared actions (the phone's buttons call these too) ----------
 
 export async function startListening() {
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-    s.getTracks().forEach((t) => t.stop());
-    setUI({ mic: "on" });
-  } catch {
-    setUI({ mic: "blocked" });
-  }
   await markOnboarded(true);
+  await startLive();
 }
 
 export function backOnline(seconds?: number) {
   const since = ui().offlineSince;
   const s = seconds ?? (since ? Math.round((Date.now() - since) / 1000) : 0);
   setUI({
-    mic: "on",
+    mic: isListening() ? "on" : "paused",
     offlineSince: null,
     answer: { k: "Back online", big: `Missed ${s} seconds`, s: "Check the open bills for anything said in that time" },
   });

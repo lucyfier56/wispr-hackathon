@@ -30,7 +30,7 @@ export async function wipe() {
     caption: null,
     answer: null,
     undoBillId: null,
-    mic: "on",
+    mic: "paused",
     offlineSince: null,
     agentError: null,
   });
@@ -44,7 +44,7 @@ function histBill(at: number, title: string, total: number, method: CloseMethod,
     status: "closed",
     speaker: "customer",
     said: "",
-    lang: "Tamil",
+    lang: "Hindi",
     at: at - 60000,
     lastAt: at,
     lines: [],
@@ -77,7 +77,7 @@ export async function seedSampleDay(opts: { night?: boolean } = {}) {
     ["Atta", 110],
     ["Bread, biscuit", 55],
   ] as const;
-  // UPI 2,910 / cash 1,450 / khata 500 (Ravi anna 300, Meena akka 200)
+  // UPI 2,910 / cash 1,450 / khata 500 (Ravi bhaiya 300, Meena didi 200)
   const plan: { m: CloseMethod; amt: number; who?: string }[] = [];
   const split = (total: number, n: number) => {
     const base = Math.floor(total / n);
@@ -87,13 +87,13 @@ export async function seedSampleDay(opts: { night?: boolean } = {}) {
   };
   split(2910, 22).forEach((amt) => plan.push({ m: "upi", amt }));
   split(1450, 14).forEach((amt) => plan.push({ m: "cash", amt }));
-  plan.push({ m: "khata", amt: 300, who: "Ravi anna" });
-  plan.push({ m: "khata", amt: 200, who: "Meena akka" });
+  plan.push({ m: "khata", amt: 300, who: "Ravi bhaiya" });
+  plan.push({ m: "khata", amt: 200, who: "Meena didi" });
   // interleave methods
   plan.sort((a, b) => ((a.amt * 7) % 11) - ((b.amt * 7) % 11));
   const bills: Bill[] = plan.map((p, i) => {
     const at = open + Math.round((span * (i + 1)) / (plan.length + 1));
-    const nm = p.who ? (p.who === "Ravi anna" ? "Rice, dal" : "Milk, bread") : names[i % names.length][0];
+    const nm = p.who ? (p.who === "Ravi bhaiya" ? "Rice, dal" : "Milk, bread") : names[i % names.length][0];
     return histBill(at, nm, p.amt, p.m, p.who);
   });
   await db.bills.bulkPut(bills);
@@ -105,15 +105,15 @@ export async function seedSampleDay(opts: { night?: boolean } = {}) {
     note,
     billId,
   });
-  const ravi = bills.find((b) => b.khataName === "Ravi anna")!;
-  const meena = bills.find((b) => b.khataName === "Meena akka")!;
+  const ravi = bills.find((b) => b.khataName === "Ravi bhaiya")!;
+  const meena = bills.find((b) => b.khataName === "Meena didi")!;
   await db.khata.bulkPut([
-    kh("Ravi anna", 8, 380, "Bill, oil and sugar"),
-    kh("Ravi anna", 6, -200, "Paid on UPI"),
-    kh("Ravi anna", 3, 120, "Bill, rice and dal"),
-    kh("Ravi anna", 0, 300, "Bill, rice and dal", ravi.id, ravi.closedAt),
-    kh("Meena akka", 1, 180, "Bill, milk and bread"),
-    kh("Meena akka", 0, 200, "Bill, milk and bread", meena.id, meena.closedAt),
+    kh("Ravi bhaiya", 8, 380, "Bill, oil and sugar"),
+    kh("Ravi bhaiya", 6, -200, "Paid on UPI"),
+    kh("Ravi bhaiya", 3, 120, "Bill, rice and dal"),
+    kh("Ravi bhaiya", 0, 300, "Bill, rice and dal", ravi.id, ravi.closedAt),
+    kh("Meena didi", 1, 180, "Bill, milk and bread"),
+    kh("Meena didi", 0, 200, "Bill, milk and bread", meena.id, meena.closedAt),
     kh("Sharma ji", 5, 210, "Bill, soap and oil"),
   ]);
   if (opts.night) {
@@ -131,11 +131,11 @@ export async function seedKhataOnly() {
     note,
   });
   await db.khata.bulkPut([
-    kh("Ravi anna", 8, 380, "Bill, oil and sugar"),
-    kh("Ravi anna", 6, -200, "Paid on UPI"),
-    kh("Ravi anna", 3, 420, "Bill, rice and dal"),
-    kh("Meena akka", 2, 200, "Bill, rice"),
-    kh("Meena akka", 1, 180, "Bill, milk and bread"),
+    kh("Ravi bhaiya", 8, 380, "Bill, oil and sugar"),
+    kh("Ravi bhaiya", 6, -200, "Paid on UPI"),
+    kh("Ravi bhaiya", 3, 420, "Bill, rice and dal"),
+    kh("Meena didi", 2, 200, "Bill, rice"),
+    kh("Meena didi", 1, 180, "Bill, milk and bread"),
     kh("Sharma ji", 5, 210, "Bill, soap and oil"),
   ]);
 }

@@ -25,9 +25,11 @@ export const whoLabel = (speaker: Speaker, lang: Lang) =>
     ? "You"
     : speaker === "background"
       ? "Background"
-      : speaker === "unknown"
-        ? "Not sure who"
-        : `Customer · ${lang}`;
+      : speaker === "unknown" || speaker === "unlabelled"
+        ? `Someone · ${lang}`
+        : speaker.startsWith("voice_")
+          ? `Voice ${speaker.slice(6)} · ${lang}`
+          : `Customer · ${lang}`;
 
 interface Turn {
   ev: Extract<CounterEvent, { type: "speech" }>;
@@ -79,6 +81,8 @@ async function runTool(name: string, input: Record<string, unknown>): Promise<D.
       return D.answerToday();
     case "answer_balance":
       return D.answerBalance(a);
+    case "answer_item":
+      return D.answerItem(a);
     case "ignore":
       t.ignored = true;
       return { ok: true, gist: "Not an order, ignored" };
@@ -196,7 +200,7 @@ const notify = () => listeners.forEach((f) => f());
 /** Can Galla hear right now? Blocked mic or no internet means speech is lost. */
 export function canHear() {
   const m = ui().mic;
-  return m === "on" || m === "demo";
+  return m === "on" || m === "demo" || m === "paused";
 }
 
 export function inject(ev: CounterEvent) {

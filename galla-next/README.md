@@ -1,12 +1,12 @@
 # Galla (Next.js prototype)
 
-Galla is a phone kept on a kirana counter. It listens to the conversation (Tamil, Hindi, English or a mix), turns it into bills, closes them when the UPI payment lands, and keeps the khata. This folder is the full working prototype of the phone-first design: all 22 flows from the design review, built for real.
+Galla is a phone kept on a kirana counter. It listens to the conversation (Hindi, Hinglish or English), turns it into bills, closes them when the UPI payment lands, and keeps the khata. This folder is the full working prototype of the phone-first design: all 22 flows from the design review, built for real.
 
 ## Run it
 
 ```bash
 cd galla-next
-cp .env.example .env.local   # put your Vercel AI Gateway key in AI_GATEWAY_API_KEY
+cp .env.example .env.local   # AI Gateway key; add Sarvam + Speechmatics keys for the live mic
 npm install
 npm run dev                  # http://localhost:3000
 ```
@@ -18,28 +18,31 @@ npm run dev                  # http://localhost:3000
 ## How it works
 
 ```
-demo tools ──► diarized transcript line  ──► agent turn ──► /api/agent (model only) ──► tool calls stream back
- (mock)        "[customer_1, Tamil] …"        (browser)       DeepSeek V4.1 Flash           │
-                                                                via Vercel AI Gateway         ▼
-UPI "₹X received" ──────────────────────────────────────► payment matcher        tools run in the browser
-                                                            (browser)              against IndexedDB (Dexie)
+mic (browser) ─► 16 kHz PCM ─┬─► Speechmatics realtime ─► who spoke when (SHOPKEEPER, S1, S2…) ─┐
+                             └─► last 60 s ring buffer ◄──── cut one clip per speaker turn ◄────┘
+clip ─► /api/stt (Sarvam saaras:v4, translit, item + khata spelling hints) ─► "[customer_2, Hindi] do doodh, ek Maggi"
+     ─► agent turn (browser) ─► /api/agent (DeepSeek V4.1 Flash via AI Gateway) ─► tool calls run in the browser on IndexedDB
+UPI "₹X received" ─► payment matcher (browser)                       replies ─► /api/tts (Sarvam bulbul) or the phone's voice
 ```
 
-- **The only server code is model inference** (`src/app/api/agent/route.ts`). It gets the event plus a snapshot of the phone's state, and streams tool calls back.
-- **The agent loop runs in the browser** with the Vercel AI SDK's `Chat` (the engine behind `useChat`) and client-side tools: tools are declared on the server without `execute`; `onToolCall` runs them against IndexedDB and `addToolOutput` returns the result (`src/agent/runtime.ts`). The model only gets a second step if a tool call fails, so a normal line is one round trip (about 1.5–2.5 s).
-- **All data lives in the browser** (IndexedDB via Dexie, `src/lib/db.ts`): items, bills, loose items, UPI payments, khata entries, transcript, settings.
-- **Shop logic** is in `src/lib/domain.ts`. Voice (through the agent's 14 tools) and touch (long-press a line, a bill title, the sheets) call the same functions.
-- **Deterministic where it should be**: UPI matching (exact total, never on bills with unsure lines, asks when two bills fit, waits in "to check" when none fit), cash change, khata balances, today's totals and spoken replies are code, not model output.
-- **Spoken replies** use the browser's speech synthesis, in the reply language chosen in Settings (Tamil, Hindi or English, romanised as in the copy deck).
+- **Live listening** (`src/listen/`) is the working part of the upstream `galla/` proof of concept, moved into the browser: the same Sarvam call (saaras:v4, translit, keyterms) and the same Speechmatics settings (speaker diarization, sensitivity 0.7, max delay 0.7 s, end of utterance after 0.4 s). Speechmatics gives word timings and speaker labels; each speaker turn is cut from the ring buffer and sent to Sarvam, whose romanised text is what the agent reads. If Sarvam fails, Speechmatics' own words are used; if Speechmatics is down, a loudness detector cuts the clips and the lines go in unlabelled.
+- **Your voice** (Settings): the shopkeeper talks alone for ~20 s; Speechmatics returns speaker identifiers, kept on the phone, and from then on their lines are labelled `shopkeeper` (shown as "You"). Without it, voices are `voice_1`, `voice_2`… and the model works out who the shopkeeper is from the words.
+- **Keys stay on the server.** `/api/stt`, `/api/tts` and `/api/speakers` hold the Sarvam and Speechmatics keys; the browser only gets a 1-hour Speechmatics realtime key. `/api/status` says which parts have keys.
+- **The agent loop runs in the browser** with the Vercel AI SDK's `Chat` and client-side tools (`src/agent/runtime.ts`). A normal line is one round trip (about 1.5–2.5 s).
+- **All shop data lives in the browser** (IndexedDB via Dexie, `src/lib/db.ts`). Shop logic is in `src/lib/domain.ts`; voice and touch call the same functions.
+- **Deterministic where it should be**: UPI matching, cash change, khata balances, today's totals and spoken replies are code, not model output.
+- Galla ignores clips that overlap its own spoken reply, so it doesn't bill itself.
 
-## The mock boundary
+## Demo flows
 
-Only the input is simulated: the demo tools inject what speech-to-text with speaker diarization would produce (speaker label, language, words), and UPI "payment received" notifications. Everything after that is real: the model call, tool calls, bills, matching, khata, undo, the 20-second loose-item question, and the stored data.
+The 22 flows on the laptop view still inject scripted transcript lines and UPI notifications (starting one pauses the live mic). UPI payments are still simulated.
 
 ## Files
 
 ```
-src/app/api/agent/route.ts   model inference (the only server code)
+src/app/api/agent/route.ts   model inference
+src/app/api/stt|tts|speakers Sarvam speech-to-text, Sarvam voice, Speechmatics realtime key
+src/listen/                  mic, ring buffer, Speechmatics stream, speaker turns, voice teaching
 src/agent/tools.ts           tool schemas (no execute: they run in the browser)
 src/agent/prompt.ts          system prompt + catalog
 src/agent/runtime.ts         browser agent loop, event queue, tool executor

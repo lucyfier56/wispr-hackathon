@@ -22,6 +22,7 @@ import { setUI, useUI } from "@/lib/ui";
 import { usePrefs, type Prefs } from "@/lib/voice";
 import { backOnline, playSampleRush, startListening } from "@/demo/flows";
 import { SheetView } from "./Sheet";
+import { isListening, serverStatus, stopListening, type ServerStatus } from "@/listen/listener";
 
 // ---------------------------------------------------------------- icons
 const Ic = {
@@ -128,6 +129,7 @@ function useLongPress() {
 function Status() {
   const mic = useUI((s) => s.mic);
   const busy = useUI((s) => s.busy);
+  const level = useUI((s) => s.level);
   const bars = (
     <span className="lvl">
       <b />
@@ -137,6 +139,7 @@ function Status() {
   );
   const map = {
     on: ["", "Listening"],
+    paused: ["off", "Paused"],
     demo: ["", "Sample rush"],
     blocked: ["off", "Not listening"],
     offline: ["off", "Offline"],
@@ -144,17 +147,23 @@ function Status() {
   } as const;
   const [cls, label] = map[mic];
   return (
-    <span className={`lis ${cls} ${busy && !cls ? "think" : ""}`} aria-live="polite">
+    <button
+      className={`lis ${cls} ${busy && !cls ? "think" : ""}`}
+      aria-live="polite"
+      style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", opacity: mic === "on" ? 0.75 + Math.min(0.25, level * 8) : 1 }}
+      onClick={() => (mic === "on" ? void stopListening() : mic === "paused" || mic === "blocked" ? void startListening() : undefined)}
+      title={mic === "on" ? "Tap to pause listening" : "Tap to start listening"}
+    >
       {bars}
       {label}
-    </span>
+    </button>
   );
 }
 
 function LineRow({ b, l, items, lang }: { b: Bill; l: Line; items: ItemMap; lang: Prefs["replyLang"] }) {
   const lp = useLongPress();
   const it = l.itemId ? items[l.itemId] : null;
-  const loc = it ? (lang === "Hindi" ? it.name_hi : lang === "English" ? it.short : it.name_ta) : l.heard;
+  const loc = it ? (lang === "Hindi" ? it.name_hi : it.short) : l.heard;
   let en = it ? it.name_en : "Not in your items yet";
   if (l.status === "unsure" && it) en = `Heard “${l.heard ?? it.short}”, probably ${it.short}`;
   if (it?.learned) en = l.status === "ok" ? "Added to your items" : en;
@@ -284,6 +293,15 @@ function Counter() {
 
   return (
     <>
+      {mic === "paused" && (
+        <div className="alert">
+          <h4>Galla isn&apos;t listening</h4>
+          <p>Start listening and keep the phone on the counter. Orders in Hindi, Hinglish or English become bills.</p>
+          <button className="btn p" onClick={() => startListening()}>
+            Start listening
+          </button>
+        </div>
+      )}
       {mic === "blocked" && (
         <div className="alert">
           <h4>Galla can&apos;t hear the counter</h4>
@@ -302,7 +320,7 @@ function Counter() {
       {mic === "nokey" && (
         <div className="alert">
           <h4>Live listening isn&apos;t set up</h4>
-          <p>It needs a speech key in Settings. Everything else works, so try a sample rush.</p>
+          <p>This server has no speech-to-text key yet. Everything else works, so try a sample rush.</p>
           <button className="btn p" onClick={() => playSampleRush()}>
             Play a sample rush
           </button>
@@ -347,7 +365,7 @@ function Counter() {
       {!open.length && !done.length && !answer && mic !== "nokey" && firstRun && (
         <div className="card" style={{ padding: 20 }}>
           <div style={{ fontSize: 20, fontWeight: 600, marginBottom: 6 }}>Ready for customers</div>
-          <div style={{ color: "#5e554a" }}>Bills appear here as people order. Tamil, Hindi, English or a mix all work.</div>
+          <div style={{ color: "#5e554a" }}>Bills appear here as people order. Hindi, English or a mix all work.</div>
         </div>
       )}
       {!open.length && !done.length && !answer && mic !== "nokey" && !firstRun && (
@@ -483,7 +501,7 @@ function Khata() {
     return (
       <div className="card" style={{ padding: 20 }}>
         <div style={{ fontSize: 20, fontWeight: 600, marginBottom: 6 }}>No khata yet</div>
-        <div style={{ color: "#5e554a" }}>Say “Ravi anna ka khaate mein likh do” on a bill and Galla starts one.</div>
+        <div style={{ color: "#5e554a" }}>Say “Ravi bhaiya ke khaate mein likh do” on a bill and Galla starts one.</div>
       </div>
     );
   return (
@@ -508,6 +526,12 @@ function Settings({ framed }: { framed: boolean }) {
   const p = usePrefs();
   const items = useLiveQuery(() => db.items.count(), []);
   const mic = useUI((s) => s.mic);
+  const speakers = useUI((s) => s.speakers);
+  const [st, setSt] = useState<ServerStatus | null>(null);
+  useEffect(() => {
+    void serverStatus().then(setSt);
+  }, []);
+  const voiceKnown = useLiveQuery(async () => (await getSetting<string[]>("voice:shopIds", [])).length > 0, []);
   const setP = async (patch: Partial<Prefs>) => {
     p.setPrefs(patch);
     for (const [k, v] of Object.entries(patch)) await setSetting(`pref:${k}`, v);
@@ -518,9 +542,9 @@ function Settings({ framed }: { framed: boolean }) {
         <div className="kv">
           <span className="ink">Replies in</span>
           <span className="seg">
-            {(["Tamil", "Hindi", "English"] as const).map((l) => (
+            {(["Hindi", "English"] as const).map((l) => (
               <button key={l} className={p.replyLang === l ? "on" : ""} onClick={() => setP({ replyLang: l })}>
-                {l === "Tamil" ? "தமிழ்" : l === "Hindi" ? "हिंदी" : "English"}
+                {l === "Hindi" ? "हिंदी" : "English"}
               </button>
             ))}
           </span>
@@ -551,15 +575,41 @@ function Settings({ framed }: { framed: boolean }) {
         </div>
       </div>
       <div className="card" style={{ padding: "4px 16px" }}>
+        <div className="kv tap" onClick={() => (isListening() ? void stopListening() : void startListening())}>
+          <span className="ink">
+            Listening<small>{mic === "on" ? "The mic is on while this screen is open" : "Tap to start the mic"}</small>
+          </span>
+          <button className="toggle">{mic === "on" ? "On" : "Off"}</button>
+        </div>
+        <div className="kv tap" onClick={() => setUI({ sheet: { kind: "voice" } })}>
+          <span className="ink">
+            Your voice<small>{voiceKnown ? "Galla knows it, so your lines show as “You”" : "Teach it once so Galla can tell you from customers"}</small>
+          </span>
+          <b>{voiceKnown ? "Known ›" : "Teach ›"}</b>
+        </div>
+      </div>
+      <div className="card" style={{ padding: "4px 16px" }}>
         <div className="kv">
           <span className="ink">
-            Speech<small>Diarized transcript from the demo tools</small>
+            Speech<small>Sarvam, Hindi + English, romanised</small>
           </span>
-          <b>{mic === "nokey" || mic === "demo" ? "Not set" : "Demo"}</b>
+          <b>{st ? (st.stt ? st.sttModel ?? "Sarvam" : "No key") : "…"}</b>
+        </div>
+        <div className="kv">
+          <span className="ink">
+            Telling voices apart<small>Speechmatics realtime</small>
+          </span>
+          <b>{st ? (!st.speakers ? "No key" : speakers === "live" ? "Live" : speakers === "connecting" ? "Connecting" : mic === "on" ? "Off, by loudness" : "Ready") : "…"}</b>
+        </div>
+        <div className="kv">
+          <span className="ink">
+            Spoken replies<small>{st?.tts ? "Sarvam voice" : "This phone's voice"}</small>
+          </span>
+          <b>{st?.tts ? "Sarvam" : "Phone"}</b>
         </div>
         <div className="kv">
           <span className="ink">Model</span>
-          <b>DeepSeek V4.1 Flash</b>
+          <b>{st?.modelName ? st.modelName.split("/").pop() : "DeepSeek V4.1 Flash"}</b>
         </div>
         <div className="kv">
           <span className="ink">UPI payments</span>
@@ -622,7 +672,7 @@ function Onboarding() {
         <svg width="220" height="150" viewBox="0 0 220 150" aria-hidden>
           <rect x="20" y="20" width="120" height="110" rx="10" fill="#fff" stroke="rgba(31,27,22,.12)" />
           <text x="36" y="48" fontSize="13" fill="#7b7266">
-            “Anna, rendu paal…”
+            “Bhaiya, do doodh…”
           </text>
           <text x="36" y="72" fontSize="15" fontWeight="600" fill="#1f1b16">
             Milk, Maggi
@@ -690,6 +740,8 @@ export function GallaApp({ framed }: { framed: boolean }) {
         shopName: await getSetting("pref:shopName", p.shopName),
       });
       setReady(true);
+      const st = await serverStatus();
+      if (!st.stt && useUI.getState().mic === "paused") setUI({ mic: "nokey" });
     })();
   }, []);
 

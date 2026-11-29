@@ -16,7 +16,7 @@ html, body { margin: 0; padding: 0; height: 100%; }
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.45 var(--font-sans), var(--font-ta), var(--font-hi), system-ui, sans-serif;
+  font: 15px/1.45 var(--font-sans), var(--font-hi), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }

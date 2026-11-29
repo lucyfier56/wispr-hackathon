@@ -74,9 +74,8 @@ export function wasText(l: Line, items: ItemMap): string {
   return `was ${l.was}`;
 }
 
-export const langOf = (code: string | undefined): "Tamil" | "Hindi" | "English" => {
+export const langOf = (code: string | undefined): "Hindi" | "English" => {
   const c = (code ?? "").toLowerCase();
-  if (c.startsWith("ta") || c === "tamil") return "Tamil";
   if (c.startsWith("hi") || c === "hindi") return "Hindi";
   return "English";
 };

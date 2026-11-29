@@ -6,6 +6,7 @@ import { canHear, inject, onQueueChange, queueLength, waitForQueue } from "@/age
 import { markOnboarded, seedSampleDay, wipe } from "@/lib/seed";
 import { setUI, useUI } from "@/lib/ui";
 import type { Lang } from "@/lib/db";
+import { isListening, stopListening } from "@/listen/listener";
 
 interface DemoState {
   flow: Flow | null;
@@ -24,6 +25,7 @@ export function startFlow(f: Flow) {
   return seeding;
 }
 async function seedFlow(f: Flow) {
+  if (isListening()) await stopListening({ remember: false }); // scripted flows and the live mic don't mix
   demo().set({ flow: f, stepI: 0, ctx: {}, running: true, note: "" });
   await waitForQueue();
   const ctx: Ctx = {};
@@ -143,7 +145,7 @@ const SPEAKERS = [
 
 function FreeTools() {
   const [speaker, setSpeaker] = useState<string>("customer_1");
-  const [lang, setLang] = useState<Lang>("Tamil");
+  const [lang, setLang] = useState<Lang>("Hindi");
   const [text, setText] = useState("");
   const [amt, setAmt] = useState("");
   const [q, setQ] = useState(0);
@@ -174,7 +176,6 @@ function FreeTools() {
             ))}
           </select>
           <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} aria-label="Language">
-            <option>Tamil</option>
             <option>Hindi</option>
             <option>English</option>
           </select>
@@ -182,7 +183,7 @@ function FreeTools() {
         <div className="rowf">
           <input
             type="text"
-            placeholder="Anna, rendu paal packet, oru Maggi"
+            placeholder="Bhaiya, do doodh packet, ek Maggi"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send()}
@@ -213,13 +214,13 @@ function FreeTools() {
       <div className="tool">
         <h4>Phone conditions</h4>
         <div className="tg">
-          <button className="b s" onClick={() => setUI({ mic: mic === "blocked" ? "on" : "blocked" })}>
+          <button className="b s" onClick={() => setUI({ mic: mic === "blocked" ? (isListening() ? "on" : "paused") : "blocked" })}>
             {mic === "blocked" ? "Unblock mic" : "Block mic"}
           </button>
           <button className="b s" onClick={() => (mic === "offline" ? backOnline() : setUI({ mic: "offline", offlineSince: Date.now() }))}>
             {mic === "offline" ? "Back online" : "Go offline"}
           </button>
-          <button className="b s" onClick={() => setUI({ mic: mic === "nokey" ? "on" : "nokey" })}>
+          <button className="b s" onClick={() => setUI({ mic: mic === "nokey" ? (isListening() ? "on" : "paused") : "nokey" })}>
             {mic === "nokey" ? "Speech key on" : "No speech key"}
           </button>
         </div>
