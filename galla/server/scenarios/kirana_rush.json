@@ -1,14 +1,14 @@
 {
-  "title": "Chennai rush (Tamil + Hindi)",
+  "title": "Kirana rush (Hindi)",
   "description": "Two customers order at once. The shopkeeper repeats one order back, a customer corrects a quantity, a UPI payment closes cart A and cart B goes on Ravi's account.",
   "events": [
-    {"t": 0,  "speaker": "cust1", "lang": "ta", "text": "Anna, rendu paal packet, oru Maggi"},
+    {"t": 0,  "speaker": "cust1", "lang": "hi", "text": "Bhaiya, do doodh packet, ek Maggi"},
     {"t": 4,  "speaker": "cust2", "lang": "hi", "text": "Bhaiya, aadha kilo cheeni, bees rupaye ka dhaniya"},
     {"t": 8,  "speaker": "shop",  "lang": "hi", "text": "Haan, do doodh, ek Maggi"},
-    {"t": 11, "speaker": "cust1", "lang": "ta", "text": "Illa, moonu paal"},
+    {"t": 11, "speaker": "cust1", "lang": "hi", "text": "Nahi, teen doodh"},
     {"t": 15, "type": "payment", "amount": 98},
-    {"t": 19, "speaker": "shop",  "lang": "hi", "text": "Ravi anna ka khaate mein likh do"},
+    {"t": 19, "speaker": "shop",  "lang": "hi", "text": "Ravi bhaiya ke khaate mein likh do"},
     {"t": 24, "speaker": "shop",  "lang": "hi", "text": "Aaj ka total?"},
-    {"t": 28, "speaker": "shop",  "lang": "ta", "text": "Ravi anna evlo baaki?"}
+    {"t": 28, "speaker": "shop",  "lang": "hi", "text": "Ravi bhaiya ka kitna baaki?"}
   ]
 }

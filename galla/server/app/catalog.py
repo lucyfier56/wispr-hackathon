@@ -19,7 +19,6 @@ FUZZY_LOW = 80
 class Item:
     id: str
     name_en: str
-    name_ta: str
     name_hi: str
     unit: str               # kg | l | pack | pcs | bunch
     price_inr: float        # price per unit
@@ -28,6 +27,7 @@ class Item:
     pack_qty: Optional[float] = None   # e.g. 0.5 for a 500 ml milk packet
     pack_unit: Optional[str] = None    # "l" or "kg"
     category: str = ""
+    keyterms: List[str] = field(default_factory=list)   # spoken words sent to STT as hints
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -38,7 +38,7 @@ class Catalog:
         self.items: Dict[str, Item] = {i.id: i for i in items}
         self.alias_index: Dict[str, str] = {}
         for it in items:
-            for alias in [it.name_en, it.name_ta, it.name_hi, *it.aliases]:
+            for alias in [it.name_en, it.name_hi, *it.aliases]:
                 key = " ".join(tokenize(alias))
                 if key and key not in NON_ITEM_WORDS:
                     self.alias_index.setdefault(key, it.id)

@@ -61,6 +61,13 @@ class Ledger:
             r["balance"] = round(r["balance"], 2)
         return rows
 
+    def recent_names(self, limit: int = 12) -> List[str]:
+        """Khata customers, most recently active first (spelling hints for speech-to-text)."""
+        rows = self.db.query(
+            "SELECT c.name FROM customers c LEFT JOIN ledger l ON l.customer_id = c.id "
+            "GROUP BY c.id ORDER BY MAX(COALESCE(l.at, c.created_at)) DESC LIMIT ?", (limit,))
+        return [r["name"] for r in rows]
+
     def customer_entries(self, customer_id: int) -> List[dict]:
         return self.db.query(
             "SELECT l.id, l.delta_inr, l.kind, l.at, l.bill_id, b.letter, b.total "

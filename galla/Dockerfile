@@ -8,10 +8,14 @@ RUN npm run build
 
 # ---- 2. Python runtime: FastAPI serves the API and the built app on :8000 ----
 FROM python:3.11-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data SPEAKER_MODEL_DIR=/models
 WORKDIR /app
 COPY server/requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+# Voice models for the speaker layer (~29 MB, checksum-pinned). A failed download doesn't
+# fail the build: Galla then runs without voiceprints and says so in /api/status.
+COPY server/scripts/fetch_models.py /tmp/fetch_models.py
+RUN python /tmp/fetch_models.py /models
 COPY server/ .
 COPY --from=web /web/dist ./static
 RUN mkdir -p /data

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { money } from "../format";
+import { money, sttLabel } from "../format";
 import { useStore } from "../store";
 import type { Color, Status, TranscriptLine } from "../types";
+import { MicButton } from "./Voice";
 
 /* ------------------------------------------------------------------ status chips */
 type Chip = { label: string; value: string; tone: "ok" | "off" | "pending" };
@@ -11,9 +12,9 @@ function chipsFor(s: Status | null): Chip[] {
   if (!s) return [];
   return [
     {
-      label: "Live mic",
-      value: s.live_mic_ready ? "Sarvam" : s.pending.stt ? "key set · next build" : "key not set",
-      tone: s.live_mic_ready ? "ok" : s.pending.stt ? "pending" : "off",
+      label: "Live text",
+      value: sttLabel(s.stt) ?? "STT key not set",
+      tone: sttLabel(s.stt) ? "ok" : "off",
     },
     {
       label: "Parser",
@@ -24,8 +25,10 @@ function chipsFor(s: Status | null): Chip[] {
     { label: "Voice", value: s.tts === "sarvam" ? "Sarvam" : "browser", tone: "ok" },
     {
       label: "Speakers",
-      value: s.diarization ? "ElevenLabs" : s.pending.diarization ? "key set · next build" : "demo labels",
-      tone: s.diarization ? "ok" : s.pending.diarization ? "pending" : "off",
+      value: !s.voiceprints ? "unavailable" : !s.shop_enrolled ? "shopkeeper not enrolled"
+        : s.diarizer === "pyannote" ? "pyannote + voiceprint"
+        : s.diarizer === "speechmatics" ? "Speechmatics + voiceprint" : "voiceprints",
+      tone: !s.voiceprints ? "off" : s.shop_enrolled ? "ok" : "pending",
     },
   ];
 }
@@ -47,7 +50,7 @@ export function StatusChips() {
 
 /* ------------------------------------------------------------------ demo controls */
 export function ControlBar() {
-  const { demo, scenarios, speed, scenario, status, setPrefs } = useStore();
+  const { demo, scenarios, speed, scenario, setPrefs } = useStore();
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
@@ -78,10 +81,7 @@ export function ControlBar() {
         {demo.running && <span className="progress">line {demo.step} of {demo.total}</span>}
       </div>
       <div className="control-group">
-        <button className="ghost" disabled={!status?.live_mic_ready}
-          title={status?.live_mic_ready ? "Start listening" : "Live mic needs SARVAM_API_KEY (coming in the next build)"}>
-          🎙 Start mic
-        </button>
+        <MicButton />
         <button className="ghost" onClick={() => {
           if (window.confirm("Clear all carts, bills, khata and payments?")) api.reset();
         }}>↺ Reset</button>

@@ -1,4 +1,7 @@
-import type { Bill, Customer, Item, LedgerEntry, Method, ReplyLang, Snapshot } from "./types";
+import type {
+  Bill, Customer, EnrolQuality, Item, LabelResult, LedgerEntry, Method, ReplyLang, Snapshot,
+  VoiceInfo, VoiceStatus,
+} from "./types";
 
 async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -9,6 +12,24 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(`${method} ${path} failed: ${res.status} ${detail}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+async function sendPcm<T>(path: string, pcm: Int16Array): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer,
+  });
+  if (!res.ok) {
+    let detail = `${res.status}`;
+    try {
+      detail = (await res.json()).detail ?? detail;
+    } catch {
+      /* not json */
+    }
+    throw new Error(detail);
   }
   return res.json() as Promise<T>;
 }
@@ -40,4 +61,10 @@ export const api = {
   ledgerEntries: (customerId: number) => call<LedgerEntry[]>(`/api/ledger/${customerId}`),
   catalog: () => call<Item[]>("/api/catalog"),
   setReplyLang: (reply_lang: ReplyLang) => call("/api/settings", "POST", { reply_lang }),
+  voices: () => call<VoiceStatus & { voices: VoiceInfo[] }>("/api/voices"),
+  enroll: (pcm: Int16Array) =>
+    sendPcm<VoiceStatus & { quality: EnrolQuality }>("/api/voices/enroll", pcm),
+  forgetShop: () => call<VoiceStatus>("/api/voices/shop", "DELETE"),
+  resetVoices: () => call<VoiceStatus>("/api/voices/reset", "POST"),
+  labelRecording: (pcm: Int16Array) => sendPcm<LabelResult>("/api/voices/label", pcm),
 };

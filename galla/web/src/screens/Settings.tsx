@@ -4,15 +4,17 @@ import { useStore } from "../store";
 import type { ReplyLang } from "../types";
 
 const LANGS: { value: ReplyLang; label: string; sample: string; sample_en: string }[] = [
-  { value: "ta-IN", label: "தமிழ் Tamil", sample: "கார்ட் A, ₹98 வந்துடுச்சு.", sample_en: "Cart A, ₹98 received." },
   { value: "hi-IN", label: "हिन्दी Hindi", sample: "कार्ट A, ₹98 मिल गए।", sample_en: "Cart A, ₹98 received." },
   { value: "en-IN", label: "English", sample: "Cart A, ₹98 received.", sample_en: "Cart A, ₹98 received." },
 ];
 
 const KEYS = [
-  { env: "SARVAM_API_KEY", what: "Live mic speech-to-text and Sarvam voice replies", flag: "stt_key_set" },
-  { env: "LLM_API_KEY + LLM_MODEL", what: "LLM parser for messy real speech (any OpenAI-compatible API, e.g. Groq free tier)", flag: "llm_key_set" },
-  { env: "ELEVENLABS_API_KEY", what: "Speaker separation in live mode (optional)", flag: "elevenlabs_key_set" },
+  { env: "SARVAM_API_KEY", what: "Live mic speech-to-text, best for Hindi (speaker labels work without it)", flag: "sarvam_key_set" },
+  { env: "GROQ_API_KEY", what: "Free alternative speech-to-text: Whisper on Groq (20 clips/min, Hindi less accurate)", flag: "groq_key_set" },
+  { env: "PYANNOTEAI_API_KEY", what: "Live speaker separation by pyannoteAI streaming (Live-1); the local voiceprint still names the shopkeeper", flag: "pyannote_key_set" },
+  { env: "SPEECHMATICS_API_KEY", what: "Live speaker labels by Speechmatics, which also recognises the enrolled shopkeeper (DIARIZER=speechmatics; $100 free credit)", flag: "speechmatics_key_set" },
+  { env: "LLM_API_KEY + LLM_MODEL", what: "LLM reads each line into cart actions (on Groq the GROQ_API_KEY is reused; rules are the backup)", flag: "llm_key_set" },
+  { env: "ELEVENLABS_API_KEY", what: "Not needed: speakers are told apart on this laptop", flag: "elevenlabs_key_set" },
 ] as const;
 
 export function Settings() {

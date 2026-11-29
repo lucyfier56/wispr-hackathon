@@ -18,8 +18,9 @@ class Action(BaseModel):
     raw_name: Optional[str] = None        # what was heard when the item is not in the catalog
     qty: Optional[float] = None           # in the item's own unit (kg, l, pack, pcs, bunch)
     amount_inr: Optional[float] = None    # money-based orders: "bees rupaye ka dhaniya"
-    increment: bool = False               # "aur ek", "innoru": add to an existing line
+    increment: bool = False               # "aur ek", "ek aur": add to an existing line
     explicit_qty: bool = False            # the speaker actually said a quantity
+    only: bool = False                    # "sirf bread rakho": drop the cart's other items
     confidence: float = 0.95
     # cart targeting
     cart_hint: Literal["speaker", "focused"] = "speaker"
@@ -28,7 +29,9 @@ class Action(BaseModel):
     method: Optional[Literal["credit", "cash", "upi"]] = None
     customer_name: Optional[str] = None
     # queries
-    kind: Optional[Literal["today_total", "customer_balance", "cart_total", "item_price"]] = None
+    # item_available: "aapke paas kadi patta hai?" - asked, not ordered (nothing is added)
+    kind: Optional[Literal["today_total", "customer_balance", "cart_total", "item_price",
+                           "item_available"]] = None
     reason: Optional[str] = None
 
 

@@ -1,6 +1,6 @@
 export type Color = "blue" | "green" | "orange" | "purple" | "teal" | "pink";
 export type Method = "upi" | "cash" | "credit";
-export type ReplyLang = "ta-IN" | "hi-IN" | "en-IN";
+export type ReplyLang = "hi-IN" | "en-IN";
 
 export interface Line {
   id: string;
@@ -105,7 +105,16 @@ export interface Summary {
 export interface Status {
   stt: string;
   stt_key_set: boolean;
+  sarvam_key_set: boolean;
+  groq_key_set: boolean;
+  diarizer: "pyannote" | "speechmatics" | "local";
+  pyannote_key_set: boolean;
+  speechmatics_key_set: boolean;
   live_mic_ready: boolean;
+  voiceprints: boolean;
+  voiceprint_error: string;
+  shop_enrolled: boolean;
+  listening: boolean;
   llm_key_set: boolean;
   parser: string;
   tts: string;
@@ -178,7 +187,6 @@ export interface LedgerEntry {
 export interface Item {
   id: string;
   name_en: string;
-  name_ta: string;
   name_hi: string;
   unit: string;
   price_inr: number;
@@ -198,6 +206,79 @@ export interface Snapshot {
   status: Status;
   demo: DemoState;
   scenarios: Scenario[];
+  voices: VoiceStatus;
+}
+
+export interface EnrolQuality {
+  speech_seconds: number;
+  pieces: number;
+  consistency: number;
+  worst?: number;
+  recorded_seconds?: number;
+  warnings: string[];
+}
+
+export interface VoiceStatus {
+  ready: boolean;
+  error: string;
+  shop_enrolled: boolean;
+  shop_seconds: number;
+  shop_quality: EnrolQuality | null;
+  customers: number;
+  listening: boolean;
+  thresholds: { match: number; new: number };
+}
+
+export interface VoiceInfo {
+  key: string;
+  role: "shop" | "customer";
+  label: string;
+  clips: number;
+  seconds: number;
+  last_seen: number;
+}
+
+export type SpeakerReason =
+  | "match" | "new" | "continued" | "short" | "uncertain" | "ambiguous";
+
+export interface SpeakerDecision {
+  role: "shop" | "customer" | "unknown";
+  key: string | null;
+  label: string;
+  reason: SpeakerReason;
+  score: number;
+  start: number;
+  end: number;
+  duration: number;
+  scores: Record<string, number>;
+}
+
+export interface SpeakerSegment extends SpeakerDecision {
+  id: number;
+  color: Color | null;
+  transcribing: boolean;
+  text?: string;
+  error?: string;
+}
+
+export interface LabelResult {
+  duration: number;
+  segments: SpeakerDecision[];
+  speakers: { label: string; key: string | null; clips: number; seconds: number }[];
+  shop_enrolled: boolean;
+}
+
+export interface MicState {
+  source: "mic" | "file" | null;
+  level: number;
+  speaking: boolean;
+  progress: number;
+  stt: string | null;
+  error: string | null;
+  /** live diarizer stream: connecting | live | failed | closed (null when labels are local) */
+  diarizer: string | null;
+  /** which live diarizer: "pyannote" | "speechmatics" (null when labels are local) */
+  diarizerName: string | null;
 }
 
 export interface ServerEvent {
