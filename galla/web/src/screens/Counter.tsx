@@ -1,4 +1,5 @@
 import { CartCard } from "../components/CartCard";
+import { LiveStrip } from "../components/Voice";
 import {
   ControlBar, PaymentPanel, ReplyBubble, SummaryCard, TestConsole, Transcript, Tray,
 } from "../components/Panels";
@@ -15,6 +16,7 @@ export function Counter() {
   return (
     <div className="counter">
       <ControlBar />
+      <LiveStrip />
       <div className="counter-grid">
         <div className="main-col">
           <Transcript />

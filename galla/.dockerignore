@@ -10,3 +10,4 @@ server/data
 **/.pytest_cache
 .git
 .DS_Store
+server/models

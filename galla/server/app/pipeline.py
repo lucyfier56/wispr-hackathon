@@ -6,6 +6,7 @@ microphone and speech-to-text with scripted utterances.
 All methods are synchronous and return a list of events `(type, data)`; the
 web layer broadcasts them to the browser.
 """
+import logging
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -19,7 +20,9 @@ from .ledger import Ledger
 from .nlu.actions import ITEM_ACTIONS, Action
 from .nlu.rules_parser import RulesParser
 from .payments import match_payment
-from .replies import render, short_lang
+from .replies import render
+
+log = logging.getLogger("galla.pipeline")
 
 Event = Tuple[str, Dict[str, Any]]
 
@@ -67,7 +70,7 @@ class _Fx:
 
 
 class Galla:
-    def __init__(self, db_path: str, reply_lang: str = "ta-IN",
+    def __init__(self, db_path: str, reply_lang: str = "hi-IN",
                  catalog_path: Optional[Path] = None, clock=time.time):
         self.clock = clock
         self.catalog = Catalog.load(catalog_path)
@@ -75,14 +78,72 @@ class Galla:
         self.ledger = Ledger(self.db)
         self.engine = CartEngine(self.catalog, clock)
         self.parser = RulesParser(self.catalog)
+        self.llm = None          # an LLMParser (nlu/llm_parser.py) when a key is set
         self.reply_lang = reply_lang
         self.transcript: Deque[dict] = deque(maxlen=80)
         self.clarifications: List[Clarification] = []
         self._clar_seq = 0
 
     # ================================================================== inputs
+    async def process_utterance_async(self, speaker_role: str, text: str,
+                                      customer_key: Optional[str] = None,
+                                      lang: Optional[str] = None,
+                                      at: Optional[float] = None) -> List[Event]:
+        """Like process_utterance, but the LLM reads the line (with its context) when one is
+        set up; the rules parser takes over if it fails or is slow."""
+        at = self.clock() if at is None else at
+        actions, parser, info = None, "rules", None
+        if self.llm is not None and text.strip():
+            context = self.llm_context(speaker_role, customer_key, at)
+            try:
+                actions = await self.llm.parse(text, speaker_role, context)
+            except Exception:
+                log.exception("LLM parser failed; using the rules")
+                actions = None
+            info = dict(self.llm.last)
+            if actions is not None:
+                parser = "llm"
+        return self.process_utterance(speaker_role, text, customer_key, lang, at,
+                                      actions=actions, parser=parser, llm_info=info)
+
+    def llm_context(self, role: str, key: Optional[str], at: float) -> str:
+        """What the LLM needs besides the line: the last minute and a half of conversation,
+        the speaker's cart (or the open carts, for the shopkeeper) and the khata names."""
+        out = []
+        recent = [e for e in self.transcript if at - e["at"] <= 90][-4:]
+        if recent:
+            out.append("Earlier lines, already handled (oldest first):")
+            for e in recent:
+                if e["speaker_role"] == "shop":
+                    who = "shopkeeper"
+                elif key and e.get("customer_key") == key:
+                    who = "this customer"
+                elif e.get("cart_letter"):
+                    who = f"customer {e['cart_letter']}"
+                else:
+                    who = "a customer"
+                out.append(f"- {who}: {e['text']}")
+        def lines(c) -> str:
+            return ", ".join(f"{l.item_id or l.name} x{l.qty:g}" if l.qty else
+                             f"{l.item_id or l.name} ₹{l.line_total:g}" for l in c.lines) or "empty"
+        if role == "customer":
+            cart = self.engine.cart_for_key(key)
+            out.append(f"This customer's cart: {lines(cart) if cart else 'none yet'}")
+        else:
+            carts = self.engine.open_carts()
+            if carts:
+                out.append("Open carts: " + "; ".join(
+                    f"{c.letter} ({c.color}{', ' + c.customer_name if c.customer_name else ''}): "
+                    f"{lines(c)}" for c in carts))
+        names = self.ledger.recent_names(8)
+        if names:
+            out.append("Khata customers: " + ", ".join(names))
+        return "\n".join(out)
+
     def process_utterance(self, speaker_role: str, text: str, customer_key: Optional[str] = None,
-                          lang: Optional[str] = None, at: Optional[float] = None) -> List[Event]:
+                          lang: Optional[str] = None, at: Optional[float] = None,
+                          actions: Optional[List[Action]] = None, parser: str = "rules",
+                          llm_info: Optional[dict] = None) -> List[Event]:
         at = self.clock() if at is None else at
         role = speaker_role if speaker_role in ("shop", "customer", "unknown") else "unknown"
         if role == "customer" and not customer_key:
@@ -90,7 +151,8 @@ class Galla:
         uid = self.db.execute(
             "INSERT INTO utterances (session_id, speaker_role, customer_key, text, lang, at) "
             "VALUES (?, ?, ?, ?, ?, ?)", ("counter", role, customer_key, text, lang, at))
-        actions = self.parser.parse(text, role)
+        if actions is None:
+            actions, parser = self.parser.parse(text, role), "rules"
         fx = _Fx()
 
         item_actions = [a for a in actions if a.type in ITEM_ACTIONS]
@@ -103,7 +165,10 @@ class Galla:
         entry = {"id": uid, "speaker_role": role, "customer_key": customer_key,
                  "color": cart.color if cart else None, "cart_letter": cart.letter if cart else None,
                  "text": text, "lang": lang, "at": at,
-                 "parsed": [a.model_dump(exclude_defaults=True) for a in actions]}
+                 "parsed": [a.model_dump(exclude_defaults=True) for a in actions],
+                 "parser": parser}
+        if llm_info:
+            entry["llm"] = llm_info
         self.transcript.append(entry)
         return [("transcript.final", entry)] + self._flush(fx)
 
@@ -245,6 +310,14 @@ class Galla:
                 self._query(a, at, fx)
         if shop_items:
             self._shop_items(shop_items, at, uid, fx)
+        only = {a.item_id for a in actions if a.type == "add_item" and a.only and a.item_id}
+        if only:   # "sirf bread rakho": everything else in that cart goes
+            cart = self.engine.cart_for_key(key) if role == "customer" else self.engine.focused()
+            if cart:
+                for line in [l for l in cart.lines if l.item_id not in only]:
+                    self.engine.remove_line(cart, line)
+                self.engine.touch(cart, at)
+                fx.touch(cart)
 
     def _adopt_unowned(self, key: Optional[str], at: float) -> Optional[Cart]:
         """The shopkeeper named items before the customer spoke: if exactly one cart has
@@ -261,7 +334,7 @@ class Galla:
         """A customer's own add / correction / removal, applied to their cart."""
         item = self.catalog.get(a.item_id)
         if a.type == "set_quantity" and item and (cart is None or cart.find_line(item.id) is None):
-            a = a.model_copy(update={"type": "add_item"})   # "illa, rendu Maggi" with no Maggi yet
+            a = a.model_copy(update={"type": "add_item"})   # "nahi, do Maggi" with no Maggi yet
         if a.type == "add_item":
             opened = False
             if cart is None:
@@ -511,8 +584,8 @@ class Galla:
         elif a.kind == "item_price":
             item = self.catalog.get(a.item_id)
             if item:
-                local = {"item": item.name_ta if short_lang(lang) == "ta" else item.name_hi}
-                fx.say.append(render("item_price", lang, local=local, item=item.name_en,
+                fx.say.append(render("item_price", lang, local={"item": item.name_hi},
+                                     item=item.name_en,
                                      price=float(item.price_inr)))
         if fx.say:
             fx.say[-1]["kind"] = "answer"
@@ -521,8 +594,8 @@ class Galla:
         item = self.catalog.get(line.item_id)
         if item is None:
             return render("unknown_item", self.reply_lang, heard=line.heard_as or "?")
-        local = {"item": item.name_ta if short_lang(self.reply_lang) == "ta" else item.name_hi}
-        return render("confirm_item", self.reply_lang, local=local, item=item.name_en)
+        return render("confirm_item", self.reply_lang, local={"item": item.name_hi},
+                      item=item.name_en)
 
     # ================================================================== output
     def _flush(self, fx: _Fx) -> List[Event]:

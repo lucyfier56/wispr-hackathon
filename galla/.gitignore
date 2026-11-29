@@ -11,3 +11,9 @@ __pycache__/
 .pytest_cache/
 .venv/
 .DS_Store
+server/models/
+# test bench recordings (voices)
+/bench/
+
+# local screenshots
+SS/

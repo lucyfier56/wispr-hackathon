@@ -1,9 +1,11 @@
 import { create } from "zustand";
 import { api } from "./api";
+import { sttLabel } from "./format";
 import { chime, speak } from "./speech";
 import type {
-  Cart, Clarification, ClosingCart, DemoState, PartialLine, Payment, Reply, ReplyLang, Scenario,
-  ServerEvent, Snapshot, Status, Summary, TranscriptLine, Item,
+  Cart, Clarification, ClosingCart, DemoState, MicState, PartialLine, Payment, Reply, ReplyLang,
+  Scenario, ServerEvent, Snapshot, SpeakerSegment, Status, Summary, TranscriptLine, Item,
+  VoiceStatus,
 } from "./types";
 
 const CLOSED_CART_VISIBLE_MS = 3800;
@@ -62,6 +64,9 @@ interface State {
   scenario: string;
   dataVersion: number;
   catalog: Record<string, Item>;
+  voices: VoiceStatus | null;
+  segments: SpeakerSegment[];
+  mic: MicState;
 
   setConnected: (v: boolean) => void;
   applySnapshot: (s: Snapshot) => void;
@@ -86,13 +91,16 @@ export const useStore = create<State>((set, get) => ({
   reply: null,
   demo: { running: false, scenario: null, step: 0, total: 0, speed: 1 },
   scenarios: [],
-  replyLang: "ta-IN",
+  replyLang: "hi-IN",
   ttsOn: pref("ttsOn", true),
   chimeOn: pref("chimeOn", true),
   speed: pref("speed", 1),
-  scenario: pref("scenario", "chennai_rush"),
+  scenario: pref("scenario", "kirana_rush"),
   dataVersion: 0,
   catalog: {},
+  voices: null,
+  segments: [],
+  mic: { source: null, level: 0, speaking: false, progress: 0, stt: null, error: null, diarizer: null, diarizerName: null },
 
   setConnected: (v) => set({ connected: v }),
 
@@ -108,7 +116,11 @@ export const useStore = create<State>((set, get) => ({
       summary: s.summary,
       demo: s.demo,
       scenarios: s.scenarios,
+      // A scenario saved in this browser may no longer exist (e.g. a renamed demo).
+      scenario: s.scenarios.some((x) => x.name === st.scenario) ? st.scenario
+        : (s.scenarios.find((x) => x.name === "kirana_rush") ?? s.scenarios[0])?.name ?? st.scenario,
       replyLang: s.reply_lang,
+      voices: s.voices ?? st.voices,
       closing: {},
       dataVersion: st.dataVersion + 1,
     })),
@@ -197,8 +209,46 @@ export const useStore = create<State>((set, get) => ({
       case "settings":
         set({ replyLang: d.reply_lang });
         break;
+      case "speaker.segment":
+        set((s) => ({ segments: [...s.segments, d as SpeakerSegment].slice(-60) }));
+        break;
+      case "speaker.text":
+        set((s) => ({
+          segments: s.segments.map((g) => (g.id === d.segment_id ? { ...g, text: d.text } : g)),
+        }));
+        break;
+      case "stt.error": {
+        const name = sttLabel(get().status?.stt) ?? "Speech-to-text";
+        const why = d.status === 401 || d.status === 403 ? `${name} rejected the key (check .env)`
+          : d.status === 429 ? `${name} rate limit, slow down` : `Speech-to-text failed (${d.status})`;
+        set((s) => ({
+          segments: s.segments.map((g) => (g.id === d.segment_id ? { ...g, error: why } : g)),
+          mic: { ...s.mic, error: why },
+        }));
+        break;
+      }
+      case "mic.state":
+        set((s) => ({
+          status: s.status ? { ...s.status, listening: d.listening } : s.status,
+          mic: d.listening ? s.mic : { ...s.mic, speaking: false },
+        }));
+        break;
+      case "mic.activity":
+        set((s) => ({ mic: { ...s.mic, speaking: d.speaking } }));
+        break;
+      case "diarizer.state":
+        set((s) => ({ mic: { ...s.mic, diarizer: d.state, diarizerName: d.name ?? s.mic.diarizerName,
+          error: d.state === "failed" ? `${d.name ?? "speaker"} stream failed, using local voiceprints (${d.error})` : s.mic.error } }));
+        break;
+      case "voices.updated":
+        set((s) => ({
+          voices: d,
+          status: s.status ? { ...s.status, shop_enrolled: d.shop_enrolled, listening: d.listening }
+            : s.status,
+        }));
+        break;
       case "reset":
-        set({ reply: null });
+        set({ reply: null, segments: [] });
         get().refresh().catch(() => undefined);
         break;
       default:

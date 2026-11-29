@@ -6,6 +6,7 @@ import { Catalog } from "./screens/Catalog";
 import { Counter } from "./screens/Counter";
 import { Khata } from "./screens/Khata";
 import { Settings } from "./screens/Settings";
+import { Voices } from "./screens/Voices";
 import { useStore } from "./store";
 import { connectEvents } from "./ws";
 
@@ -14,6 +15,7 @@ const TABS = [
   { id: "bills", label: "Bills" },
   { id: "khata", label: "Khata" },
   { id: "catalog", label: "Catalog" },
+  { id: "voices", label: "Voices" },
   { id: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -60,6 +62,7 @@ export default function App() {
         {tab === "bills" && <Bills />}
         {tab === "khata" && <Khata />}
         {tab === "catalog" && <Catalog />}
+        {tab === "voices" && <Voices />}
         {tab === "settings" && <Settings />}
       </main>
     </div>

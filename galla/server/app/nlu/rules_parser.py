@@ -1,40 +1,58 @@
 """Deterministic parser: turns one utterance into actions without any API key.
 
 Order of checks for one utterance:
+  0. availability questions ("aapke paas kadi patta hai?"): asked, never added; other
+     sentences in the same line ("... Mujhe chaar kilo chahiye.") are parsed as usual
   1. closing a sale (credit / cash / UPI by voice)
   2. questions (today's total, a customer's balance, cart total, item price)
   3. item lines (add, correct, remove), with quantities, fractions and rupee orders
   4. short answers ("blue", "new") and chit-chat
 """
+import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Set, Tuple
 
 from ..catalog import FUZZY_HIGH, Catalog, Item
 from .actions import Action
 from .normalize import (
-    ASK_WORDS, BALANCE_WORDS, CART_WORDS, CASH_WORDS, COLOR_WORDS, CORRECTION_WORDS,
+    ASK_WORDS, BALANCE_WORDS, BE_WORDS, CART_WORDS, GET_WORDS, HAVE_WORDS, ORDER_WORDS,
+    STOCK_WORDS, TELL_WORDS, CASH_WORDS, COLOR_WORDS, CORRECTION_WORDS,
     CREDIT_NOUNS, CREDIT_ONLY, DO_VERB_PREV, DONE_BIGRAMS, DONE_WORDS, FRACTION_WORDS,
     HONORIFICS, INCREMENT_WORDS, LINK_WORDS, NEW_WORDS, NON_ITEM_WORDS, NON_NAME_WORDS,
     PAID_WORDS, PLUS_QUARTER, REMOVE_BIGRAMS, REMOVE_WORDS, RUPEE_WORDS, TODAY_WORDS,
-    TOTAL_WORDS, UNIT_WORDS, UPI_BIGRAMS, UPI_WORDS, WRITE_VERBS, combine_numbers,
+    TOTAL_WORDS, UNIT_WORDS, ONLY_WORDS, UPI_BIGRAMS, UPI_WORDS, WRITE_VERBS, combine_numbers,
     has_bigram, is_latin_word, number_value, tokenize,
 )
 
-_TAMIL_SUFFIXES = ("yum", "vum", "um", "yaa", "ah", "aa")
+_SENTENCE_END = re.compile(r"([?!।]|(?<!\d)\.(?!\d))")
+
+
+def sentences(text: str) -> List[Tuple[str, bool]]:
+    """(sentence, ended with "?") for each sentence of a line."""
+    out, buf = [], ""
+    for part in _SENTENCE_END.split(text):
+        if part in ("?", "!", "।", "."):
+            if buf.strip():
+                out.append((buf.strip(), part == "?"))
+            buf = ""
+        else:
+            buf += part
+    if buf.strip():
+        out.append((buf.strip(), False))
+    return out
+
 
 # Cues that a word nobody recognises is still being ordered.
 ORDER_BEFORE = {"want", "need", "give", "get", "send", "pack", "add"}
-ORDER_AFTER = {"venum", "vennum", "venam", "kudunga", "kodunga", "kudu", "kodu", "thaanga",
-               "thanga", "chahiye", "chaiye", "dena", "de", "dedo", "dijiye", "please"}
+ORDER_AFTER = {"chahiye", "chaiye", "dena", "de", "dedo", "dijiye", "please"}
 SKIP_BEFORE_NOUN = {"some", "a", "an", "the", "me", "us", "of", "also"}
 # Words that follow "want/need" at a counter but are not things to sell.
 NOT_ITEMS = {"pay", "change", "chutta", "bill", "receipt", "total", "time", "minute",
-             "minutes", "naal", "din", "help", "know", "see", "check", "come", "go", "leave",
+             "minutes", "din", "help", "know", "see", "check", "come", "go", "leave",
              "wait", "talk", "speak", "call", "phone", "number", "upi", "gpay", "cash",
              "anything", "something", "nothing", "everything", "that", "this", "these",
              "those", "more", "less", "only", "just", "also", "too", "very", "fast", "quick",
              "today", "tomorrow", "yesterday", "now", "later", "again", "okay"}
-_NAME_SUFFIXES = ("yoda", "voda", "oda", "vukku", "ukku", "kku")
 
 
 @dataclass
@@ -67,6 +85,77 @@ class RulesParser:
 
     # ------------------------------------------------------------------ public
     def parse(self, text: str, speaker_role: str = "customer") -> List[Action]:
+        parts = [c for s, q in sentences(text) for c in self._clauses(s, q)]
+        asked = [self._availability(c, q) for c, q in parts]
+        if not any(asked):
+            return self._parse(text, speaker_role)
+        rest_parts = [c for (c, _), a in zip(parts, asked) if a is None]
+        if any(self._orders_without_item(c) for c in rest_parts):
+            return self._parse(text, speaker_role)     # "Rava hai? Do packet de do." = an order
+        # "Aapke paas rava hai? Mujhe chaar kilo chahiye." -> a question, then an order
+        rest = " ".join(rest_parts)
+        actions = [a for a in self._parse(rest, speaker_role) if a.type != "ignore"] if rest else []
+        return actions + [a for a in asked if a is not None]
+
+    def _clauses(self, sentence: str, question_mark: bool) -> List[Tuple[str, bool]]:
+        """A sentence, or its clauses when it mixes a stock question with an order
+        ("aapke paas cheeni hai aur mujhe rice bhi chahiye")."""
+        toks = tokenize(sentence)
+        ts = set(toks)
+        mixes = (ts & (HAVE_WORDS | GET_WORDS | STOCK_WORDS)) and self._ordered(toks)
+        if not mixes or self._availability(sentence, question_mark):
+            return [(sentence, question_mark)]
+        pieces = [p.strip() for p in re.split(r",|\baur\b|\band\b", sentence) if p.strip()]
+        return [(p, question_mark and i == len(pieces) - 1) for i, p in enumerate(pieces)]
+
+    @staticmethod
+    def _ordered(toks: List[str]) -> bool:
+        """Says "chahiye", "de do", ... (but not "bata dijiye", which asks to be told)."""
+        return any(t in ORDER_WORDS and (i == 0 or toks[i - 1] not in TELL_WORDS)
+                   for i, t in enumerate(toks))
+
+    def _orders_without_item(self, clause: str) -> bool:
+        toks = tokenize(clause)
+        if not toks or self._find_items(toks):
+            return False
+        return self._ordered(toks) or self._said_quantity(toks, [])
+
+    def items_in(self, text: str) -> Set[str]:
+        """Catalog items a line names (spelling-tolerant)."""
+        return {s.item_id for s in self._find_items(tokenize(text))}
+
+    def _availability(self, sentence: str, question_mark: bool) -> Optional[Action]:
+        """An "is it in stock?" question about catalog items, with no word that orders it.
+        A quantity makes it an order unless the line ends in "?" ("rice hoga ek kilo?").
+        Price questions ("kitne ka hai?") are left to _detect_query."""
+        toks = tokenize(sentence)
+        spans = [s for s in self._find_items(toks) if not s.fuzzy] or self._find_items(toks)
+        if not spans:
+            return None
+        ts = set(toks)
+        english = "you" in ts and bool(ts & {"have", "got", "sell", "keep"})
+        if ts & ASK_WORDS or self._ordered(toks):
+            return None
+        if not (english or question_mark) and self._said_quantity(toks, spans):
+            return None
+        asked = (english
+                 or (ts & HAVE_WORDS and ts & BE_WORDS)
+                 or ts & GET_WORDS or ts & STOCK_WORDS
+                 or (question_mark and ("kya" in ts or "any" in ts or toks[-1] in BE_WORDS)))
+        if not asked:
+            return None
+        ids = list(dict.fromkeys(s.item_id for s in spans))
+        return Action(type="query", kind="item_available", item_id=ids[0], item_ids=ids,
+                      reason="asked if it is in stock")
+
+    @staticmethod
+    def _said_quantity(toks: List[str], spans: List[Span]) -> bool:
+        inside = {i for s in spans for i in range(s.start, s.end)}
+        return any(i not in inside and (number_value(t) is not None or t in FRACTION_WORDS
+                                        or t in UNIT_WORDS or t in RUPEE_WORDS)
+                   for i, t in enumerate(toks))
+
+    def _parse(self, text: str, speaker_role: str) -> List[Action]:
         toks = tokenize(text)
         if not toks:
             return [Action(type="ignore", reason="empty")]
@@ -122,12 +211,7 @@ class RulesParser:
         tok = toks[i]
         if tok in NON_ITEM_WORDS or number_value(tok) is not None:
             return None
-        for suf in _TAMIL_SUFFIXES:   # maggiyum -> maggi, paalum -> paal
-            if tok.endswith(suf) and len(tok) - len(suf) >= 3:
-                item_id = self.catalog.lookup_exact(tok[: -len(suf)])
-                if item_id:
-                    return Span(i, i + 1, item_id, 0.9)
-        # A word followed by "anna", "bhaiya", "ji"... is a name, never an item.
+        # A word followed by "bhaiya", "didi", "ji"... is a name, never an item.
         if i + 1 < len(toks) and toks[i + 1] in HONORIFICS:
             return None
         fuzzy = self.catalog.lookup_fuzzy(tok)
@@ -159,8 +243,20 @@ class RulesParser:
                 actions.append(Action(type="add_item", item_id=span.item_id, qty=qty,
                                       amount_inr=q.amount, increment=q.increment,
                                       explicit_qty=q.explicit, cart_hint=self._hint(role),
-                                      confidence=span.confidence))
+                                      confidence=span.confidence,
+                                      only=self._only(toks, span)))
         return actions
+
+    @staticmethod
+    def _only(toks: List[str], span: Span) -> bool:
+        """"sirf bread rakho", "keep only bread", "only keep bread": an only-word up to two
+        words before the item with no number in between ("sirf do Maggi" is a quantity)."""
+        for j in range(max(0, span.start - 2), span.start):
+            if toks[j] in ONLY_WORDS:
+                between = toks[j + 1:span.start]
+                if not any(number_value(t) is not None or t in FRACTION_WORDS for t in between):
+                    return True
+        return False
 
     @staticmethod
     def _hint(role: str) -> str:
@@ -171,7 +267,7 @@ class RulesParser:
         return any(s.start <= i < s.end for s in spans)
 
     def _removed_spans(self, toks: List[str], spans: List[Span]) -> Set[int]:
-        """Which item spans a remove word ("Maggi venaam", "remove Maggi") points at."""
+        """Which item spans a remove word ("Maggi nahi chahiye", "remove Maggi") points at."""
         markers: List[int] = []
         for i, t in enumerate(toks):
             if t in REMOVE_WORDS:
@@ -179,7 +275,7 @@ class RulesParser:
         for i in range(len(toks) - 1):
             if (toks[i], toks[i + 1]) in REMOVE_BIGRAMS:
                 markers.append(i)
-        # "Maggi nahi" / "paal illa": a correction word right after an item, with no number next.
+        # "Maggi nahi" / "doodh nahi": a correction word right after an item, with no number next.
         for k, s in enumerate(spans):
             nxt = s.end
             if nxt < len(toks) and toks[nxt] in CORRECTION_WORDS:
@@ -197,7 +293,7 @@ class RulesParser:
         return removed
 
     def _removed_unknown(self, toks: List[str], role: str) -> Optional[Action]:
-        """A remove word next to a word that is not in the catalog: "jam venaam"."""
+        """A remove word next to a word that is not in the catalog: "jam nahi chahiye"."""
         for m, t in enumerate(toks):
             is_marker = t in REMOVE_WORDS or (m + 1 < len(toks) and (t, toks[m + 1]) in REMOVE_BIGRAMS)
             if not is_marker:
@@ -214,7 +310,7 @@ class RulesParser:
     def _quantities(self, toks: List[str], spans: List[Span]) -> List[Qty]:
         consumed: Set[int] = {i for s in spans for i in range(s.start, s.end)}
         qtys = [Qty() for _ in spans]
-        # First pass: the quantity said before the item ("rendu paal", "aadha kilo cheeni").
+        # First pass: the quantity said before the item ("do doodh", "aadha kilo cheeni").
         for k, s in enumerate(spans):
             left = spans[k - 1].end if k > 0 else 0
             picked: List[int] = []
@@ -233,7 +329,7 @@ class RulesParser:
                 consumed.update(picked)
             else:
                 qtys[k].increment = q.increment
-        # Second pass: quantity said after the item ("paal rendu", "dhaniya bees rupaye ka").
+        # Second pass: quantity said after the item ("Maggi teen", "dhaniya bees rupaye ka").
         for k, s in enumerate(spans):
             if qtys[k].explicit:
                 continue
@@ -325,11 +421,11 @@ class RulesParser:
 
     def _unknown_items(self, toks: List[str], spans: List[Span], role: str) -> List[Action]:
         """Things clearly being ordered that are not in the catalog ("I want honey",
-        "oru jam bottle"). They become "?" lines instead of silently disappearing.
+        "ek jam bottle"). They become "?" lines instead of silently disappearing.
 
         A word counts only inside an order (a catalog item or an order verb is present)
         and with a local cue: a number before it, a unit after it, "want/give" before
-        it, or "venum/chahiye/kudunga" after it. Chit-chat like "ek minute" has neither.
+        it, or "chahiye/dena" after it. Chit-chat like "ek minute" has neither.
         """
         used = {i for s in spans for i in range(s.start, s.end)}
         ts = set(toks)
@@ -359,7 +455,7 @@ class RulesParser:
                 k -= 1
             before = toks[k] if k >= 0 else ""
             after = toks[j] if j < len(toks) else ""
-            unit_before = before in UNIT_WORDS          # "rendu packet xylo"
+            unit_before = before in UNIT_WORDS          # "do packet xylo"
             num_tok = toks[k - 1] if unit_before and k >= 1 else before
             qty = number_value(num_tok) if number_value(num_tok) is not None \
                 else FRACTION_WORDS.get(num_tok)
@@ -399,7 +495,7 @@ class RulesParser:
         has_total = bool(fs & TOTAL_WORDS)
         has_balance = bool(fs & BALANCE_WORDS)
         has_ask = bool(fs & ASK_WORDS)
-        if has_today and (has_total or has_ask or "kanakku" in fs):
+        if has_today and (has_total or has_ask):
             return Action(type="query", kind="today_total")
         if has_balance:
             anchor = next(i for i, t in enumerate(toks) if t in BALANCE_WORDS)
@@ -423,10 +519,6 @@ class RulesParser:
             t = toks[i]
             if i in used or t in NON_NAME_WORDS or not is_latin_word(t) or len(t) < 2:
                 return None
-            for suf in _NAME_SUFFIXES:   # raviyoda -> ravi, ravikku -> ravi
-                if t.endswith(suf) and len(t) - len(suf) >= 3:
-                    t = t[: -len(suf)]
-                    break
             return t
         before = [w for w in (clean(i) for i in range(anchor)) if w]
         after = [w for w in (clean(i) for i in range(anchor + 1, len(toks))) if w]
