@@ -84,7 +84,7 @@ export class SMStream {
         max_delay: cfg.maxDelay,
         max_delay_mode: "fixed",
         enable_partials: true,
-        conversation_config: { end_of_utterance_silence_trigger: 0.4 },
+        conversation_config: { end_of_utterance_silence_trigger: 0.6 },
         speaker_diarization_config: sdc,
       },
     };

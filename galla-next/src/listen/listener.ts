@@ -90,10 +90,15 @@ async function label(spk: string | null): Promise<string> {
 
 /** Wall-clock ms of mic sample 0 (re-estimated on every chunk). */
 let wall0 = 0;
+/** Where the last clip ended, so clips never overlap (an overlap bills the same words twice). */
+let lastEnd = 0;
 
 /** Send one clip [a, b) to speech-to-text, then (in order) to the agent. */
 function clip(a: number, b: number, spk: string | null, smText = "") {
   if (!ring) return;
+  a = Math.max(a, lastEnd);
+  if (b - a < RATE * 0.3) return;
+  lastEnd = b;
   const pcm = ring.slice(a, b);
   if (pcm.length < RATE * 0.3) return;
   // Galla's own spoken reply coming back through the mic: not a person at the counter
@@ -249,6 +254,7 @@ export async function startListening(): Promise<void> {
     return;
   }
   running = true;
+  lastEnd = 0;
   speakerMap = {};
   pending = [];
   setUI({ mic: "on", micError: null });
