@@ -1,0 +1,16 @@
+# Galla: one command, no keys needed.
+#   docker compose up --build   ->   http://localhost:3000
+# Keys are optional. To turn on the live mic, spoken replies and the model, copy .env.example to .env
+# and fill in what you have; anything left empty shows "key not set" in the app.
+services:
+  galla:
+    build: ./galla-next
+    image: galla-next:latest
+    ports:
+      - "3000:3000"
+    environment:
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-}
+      GALLA_MODEL: ${GALLA_MODEL:-deepseek/deepseek-v4.1-flash}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SPEECHMATICS_API_KEY: ${SPEECHMATICS_API_KEY:-}
+    restart: unless-stopped
