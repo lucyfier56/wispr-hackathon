@@ -320,7 +320,7 @@ function Counter() {
       {mic === "nokey" && (
         <div className="alert">
           <h4>Live listening isn&apos;t set up</h4>
-          <p>This server has no speech-to-text key yet. Everything else works, so try a sample rush.</p>
+          <p>Speech key not set on this server (SARVAM_API_KEY). Everything else works, so try a sample rush.</p>
           <button className="btn p" onClick={() => playSampleRush()}>
             Play a sample rush
           </button>
@@ -608,8 +608,10 @@ function Settings({ framed }: { framed: boolean }) {
           <b>{st?.tts ? "Sarvam" : "Phone"}</b>
         </div>
         <div className="kv">
-          <span className="ink">Model</span>
-          <b>{st?.modelName ? st.modelName.split("/").pop() : "DeepSeek V4.1 Flash"}</b>
+          <span className="ink">
+            Model<small>{st && !st.model ? "Key not set (AI_GATEWAY_API_KEY)" : "Vercel AI Gateway"}</small>
+          </span>
+          <b>{st && !st.model ? "No key" : st?.modelName ? st.modelName.split("/").pop() : "DeepSeek V4.1 Flash"}</b>
         </div>
         <div className="kv">
           <span className="ink">UPI payments</span>

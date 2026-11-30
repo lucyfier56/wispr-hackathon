@@ -4,6 +4,10 @@ Galla is a phone kept on a kirana counter. It listens to the conversation (Hindi
 
 ## Run it
 
+With Docker, from the repo root: `docker compose up --build`, then open http://localhost:3000 (no keys needed to start).
+
+For development:
+
 ```bash
 cd galla-next
 cp .env.example .env.local   # AI Gateway key; add Sarvam + Speechmatics keys for the live mic

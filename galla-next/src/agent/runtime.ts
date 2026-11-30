@@ -171,7 +171,11 @@ async function handleSpeech(ev: Extract<CounterEvent, { type: "speech" }>) {
   let gist = t.gists.join(" · ");
   let muted = false;
   if (!gist) {
-    gist = err ? "Couldn't reach Galla's model. Nothing changed" : "Not an order, ignored";
+    gist = err
+      ? /not set/i.test(err)
+        ? "Model key not set (AI_GATEWAY_API_KEY). Nothing changed"
+        : "Couldn't reach Galla's model. Nothing changed"
+      : "Not an order, ignored";
     muted = true;
   }
   // Don't overwrite a question Galla is now asking aloud

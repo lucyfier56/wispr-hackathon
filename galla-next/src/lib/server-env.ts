@@ -2,11 +2,16 @@
 import "server-only";
 
 const env = (k: string, d = "") => (process.env[k] ?? d).split(" #")[0].trim() || d;
+/** A key left at its .env.example placeholder ("your-...-key") counts as not set. */
+const key = (k: string) => {
+  const v = env(k);
+  return /^your-.*-key$/i.test(v) ? "" : v;
+};
 
 export const keys = {
-  sarvam: () => env("SARVAM_API_KEY"),
-  speechmatics: () => env("SPEECHMATICS_API_KEY"),
-  gateway: () => env("AI_GATEWAY_API_KEY") || env("VERCEL_OIDC_TOKEN"),
+  sarvam: () => key("SARVAM_API_KEY"),
+  speechmatics: () => key("SPEECHMATICS_API_KEY"),
+  gateway: () => key("AI_GATEWAY_API_KEY") || env("VERCEL_OIDC_TOKEN"),
 };
 
 export const cfg = {
